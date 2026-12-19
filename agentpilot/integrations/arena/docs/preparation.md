@@ -1,6 +1,6 @@
 # Prepare Inputs and Continue AgentPilot
 
-Use this step when the initial program or evaluation is missing. Reuse compatible inputs and implemented adapters; a dataset or test command alone is not a runnable AgentPilot environment. Generic adapter development is a separate task. Working configurations can continue through the normal [setup and run guide](../README.md).
+Use this step when the initial program or evaluation is missing. Reuse compatible inputs. The current agent [writes and tests a missing adapter](../../../src/agentpilot/host/skills/agentpilot/references/adapters.md) during preparation. Working configurations can continue through the normal [setup and run guide](../README.md).
 
 ## Prepare with the current agent
 
@@ -12,7 +12,7 @@ uv run --project agentpilot/integrations/arena --no-sync agentpilot-arena-prepar
   --output runs/my-agent/preparation
 ```
 
-Add `--program /path/to/program` or `--eval /path/to/evaluation` for existing inputs. Read the generated `prompt.md` and complete it with the current coding agent. Keep supplied inputs unchanged; put adaptations in a separate workspace. Reuse a suitable clean program revision and preserve the user's edits and commit restrictions. If the required revision or adapter is unavailable, record the missing prerequisite instead of silently creating a commit or changing the task.
+Add `--program /path/to/program` or `--eval /path/to/evaluation` for existing inputs. Read the generated `prompt.md` and complete it with the current coding agent. Keep supplied inputs unchanged; put adaptations in a separate workspace. Reuse a suitable clean program revision and preserve the user's edits and commit restrictions. Respect restrictions on commits and preserve the original objective when adapting the evaluator.
 
 To delegate preparation to an already configured worker, add `--worker-config /path/to/worker.toml --execute`, and optionally the configured `--env-file`. This makes one worker call; it does not start improvement. Worker charges remain external, and its reservation is neither a hard cap nor a verified bill. A separate worker is unnecessary when the current agent is preparing the inputs.
 
@@ -44,7 +44,7 @@ When inputs and prerequisites are ready within the user's request, the current a
 
 For Harbor/Terminus 2 on AIME or Terminal-Bench 2.1, use `evaluation.kind = "arena_setup"`. Import the handoff with `agentpilot-arena-setup --prepared /path/prepared.json` and the existing worker/model/environment choices from the [setup guide](../README.md#policy). Then execute its [baseline and research commands](../README.md#run). Reuse matching existing runtime/evidence instead of repeating work. Use the user's existing or established budgets; guide amounts are examples, not defaults. Resume baseline collection with the same arguments and output, and research with the same configuration/evidence/output plus `--resume`.
 
-For another task with an **implemented** adapter, use `evaluation.kind = "core_config"`. The [core environment binding](../../../docs/environment-adapters.md) must already provide program seeding, real worker execution, frozen paired evaluation and feedback. Install it in the selected environment and run its documented smoke check before the core commands:
+For a newly written or existing adapter outside Arena, use `evaluation.kind = "core_config"`. The [core environment binding](../../../docs/environment-adapters.md) must provide program seeding, real worker execution, frozen paired evaluation and feedback. Install it in the selected environment and run its documented smoke check before the core commands:
 
 ```text
 agentpilot validate-config --config /path/runtime.toml
@@ -52,4 +52,4 @@ agentpilot run --config /path/runtime.toml --run-id RUN --batch-id BATCH --round
 agentpilot resume --config /path/runtime.toml --batch-id BATCH
 ```
 
-Use the configured run length and credentials. Preserve the original batch and configuration for recovery; fresh IDs start a new run. Custom core adapters are not automatically registered with the built-in Arena research CLI. If no compatible binding exists, deliver a blocked handoff and explain the adapter work needed.
+Use the configured run length and credentials. Preserve the original batch and configuration for recovery; fresh IDs start a new run. Custom core adapters are not automatically registered with the built-in Arena research CLI. Only report a blocked handoff when a concrete resource, permission or measurement problem remains after attempting preparation.

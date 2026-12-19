@@ -5,7 +5,7 @@ description: Set up AgentPilot and use its single entry to prepare missing input
 
 # AgentPilot plugin
 
-Load the installed AgentPilot skill for the user's task. The current agent prepares missing task/eval inputs, then hands a ready environment to the existing AgentPilot runner. This plugin selects that same skill and does not implement a separate improvement loop.
+Load the installed AgentPilot skill for the user's task. The current agent prepares missing programs, tasks and evaluations, writes and verifies missing adapters, then hands a ready environment to the existing AgentPilot runner. This plugin selects that same skill and does not implement a separate improvement loop.
 
 First read `~/.agents/skills/agentpilot/SKILL.md`, or the explicit skill path returned by an earlier installation. Reuse its launcher and follow its instructions. An existing installation does not need to be set up again for each task.
 

@@ -172,7 +172,7 @@ def _parser() -> argparse.ArgumentParser:
     for name, help_text in (
         ("setup", "install skills for the current coding host"),
         ("doctor", "check the local installation without model calls"),
-        ("project", "inspect existing project test commands without running them"),
+        ("project", "inspect project tests or prepare a task adapter"),
     ):
         subcommands.add_parser(name, help=help_text)
 
@@ -440,6 +440,12 @@ def _verify_embedding_accounting(
     return 0 if audit.accepted else 80
 
 
+def run_batch(config: AppConfig, *, run_id: str, batch_id: str, rounds: int):
+    """Use the same configured runtime for direct and freshly prepared runs."""
+    factory = RuntimeFactory(config, _load_dependencies(config))
+    return factory.build(run_id=run_id, batch_id=batch_id).run(rounds=rounds)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] in {"setup", "doctor", "project"}:
@@ -461,13 +467,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _campaign(arguments, config)
         if arguments.command == "verify-embedding-accounting":
             return _verify_embedding_accounting(arguments, config)
-        factory = RuntimeFactory(config, _load_dependencies(config))
         if arguments.command == "run":
-            runtime = factory.build(
-                run_id=arguments.run_id, batch_id=arguments.batch_id
+            result = run_batch(
+                config, run_id=arguments.run_id, batch_id=arguments.batch_id, rounds=arguments.rounds,
             )
-            result = runtime.run(rounds=arguments.rounds)
         else:
+            factory = RuntimeFactory(config, _load_dependencies(config))
             runtime = factory.build_for_resume(batch_id=arguments.batch_id)
             result = runtime.resume()
     except Exception as exc:

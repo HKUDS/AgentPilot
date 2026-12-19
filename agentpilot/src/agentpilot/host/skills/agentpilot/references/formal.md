@@ -4,7 +4,7 @@ Keep the selected task, evaluator, worker/model settings and budget. Prefer the 
 
 ## Prepare missing inputs
 
-Use the current agent to establish the objective from project evidence, find a suitable starting program and prepare a meaningful, comparable evaluation. Reuse implemented adapters. A dataset, test command or grading script alone does not supply a core environment binding. Generic adapter development is outside this preparation path; report the missing binding if no suitable one exists.
+Use the current agent to establish the objective from project evidence, find a suitable starting program and prepare a meaningful, comparable evaluation. Reuse a compatible adapter when present. Otherwise [write and verify the missing binding](adapters.md) in the current session. Wrap suitable existing commands, datasets and graders and keep the evaluator separate from the editable program.
 
 When a formal handoff is useful, generate the existing preparation prompt without another worker:
 
@@ -43,9 +43,9 @@ Replace placeholders with existing or user-established choices; add the configur
 
 Resume baseline collection with its same output and arguments; resume research with its original configuration, evidence, output and `--resume`. Preserve persisted identities and interrupted-work receipts rather than starting duplicate work. Separate baseline and research budgets and per-call reservations are not hard caps on in-flight calls. Worker CLI charges, including reused proposer/policy calls, remain external with retained budget allowances; never report them as zero or substitute reservations for measured cost.
 
-## Existing custom core adapter
+## Custom core adapter
 
-Use `core_config` only for an implemented adapter and its documented installation/smoke procedure. See the [environment guide](https://github.com/HKUDS/AgentPilot/blob/main/agentpilot/docs/environment-adapters.md) and [configuration reference](https://github.com/HKUDS/AgentPilot/blob/main/agentpilot/configs/README.md). In the environment containing that adapter and its providers:
+Use `core_config` for the newly written or reused adapter after testing its installation and smoke procedure. See the [environment guide](https://github.com/HKUDS/AgentPilot/blob/main/agentpilot/docs/environment-adapters.md) and [configuration reference](https://github.com/HKUDS/AgentPilot/blob/main/agentpilot/configs/README.md). In the environment containing that adapter and its providers:
 
 ```text
 agentpilot validate-config --config /path/runtime.toml

@@ -2,7 +2,7 @@
 
 This reference is for developers implementing AgentPilot's environment bindings. Adding a benchmark through these interfaces requires implementing the task source, action runner, evaluation plan and result integration. The existing runnable workflow and coding-worker setup are documented in the [AIME/Terminal-Bench setup guide](../integrations/arena/README.md).
 
-If the initial program or evaluation is missing, the [preparation workflow](../integrations/arena/docs/preparation.md) can find reusable inputs and check an existing adapter. When no compatible adapter exists, implementing these bindings is a separate development task; preparation alone cannot launch the formal loop.
+The [preparation workflow](../integrations/arena/docs/preparation.md) reuses suitable inputs and asks the current host to write and test any missing binding. For deterministic Python transformations the [host adapter guide](../src/agentpilot/host/skills/agentpilot/references/adapters.md) describes the small interface used by `agentpilot project prepare`. See [goal-only execution](host-coding.md#goal-only-execution) for unattended runs. Other projects can implement the interfaces below.
 
 After cloning the repository through [Quick Start](../../README.md#quick-start), install the core from the repository root:
 

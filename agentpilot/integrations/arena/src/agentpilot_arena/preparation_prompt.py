@@ -23,9 +23,9 @@ def build_preparation_prompt(
     integration = resources.files("agentpilot_arena")
     return f"""# Prepare an AgentPilot starting program and evaluation
 
-Prepare the missing initial program and/or evaluation for the user's task using
-an existing implemented AgentPilot adapter. This is preparation for the real
-proposer/worker/evaluation runner, not a substitute improvement loop.
+Prepare the initial program, evaluation and adapter for the user's actual task.
+Reuse compatible bindings or write and test the missing adapter in this workspace.
+The configured AgentPilot runner owns the subsequent optimization loop.
 
 ## User request
 
@@ -40,9 +40,9 @@ proposer/worker/evaluation runner, not a substitute improvement loop.
 2. Find suitable existing repositories, datasets, task definitions, and graders.
    Use the harness's available search/network tools and record actual sources
    and revisions. Prefer a small runnable baseline and an established evaluation
-   matching the user's goal. Prepare suitable inputs and checks for an existing
-   adapter; do not build a generic adapter or fabricate an unrelated benchmark
-   to make the handoff pass. Report a missing adapter as a blocked prerequisite.
+   matching the user's goal. If none fits, implement a useful starting program
+   and independent checks from the goal. Test a known success and a plausible
+   regression. Follow route 2 to build a missing project-specific binding.
 3. Place new files and isolated dependency environments under this workspace.
    Keep the editable program separate from evaluation code, tasks, and answers.
    Pin downloaded repositories and dataset versions. The handoff requires a clean
@@ -128,14 +128,16 @@ For TB2.1 set benchmark to "tb21" and add "tasks" and "verifier_authority" paths
 inside evaluation. Do not add arbitrary command-line flags to the manifest.
 The controller imports these paths through agentpilot-arena-setup --prepared.
 
-## Route 2: an existing custom core adapter
+## Route 2: custom core adapter
 
-Use an implemented core AgentPilot environment binding for the actual task. The
-Arena research setup is specific to Harbor/AIME/TB2.1; changing a name in TOML
-does not register a new benchmark. If no compatible binding exists, return a
-blocked handoff. Developing a generic adapter is a separate task.
+Reuse or implement the binding for the actual project. For a deterministic Python
+stdlib function with exact JSON grading, write solution.py and adapter.py as
+described in {core.joinpath('host', 'skills', 'agentpilot', 'references', 'adapters.md')}.
+Use agentpilot project prepare with both files in a fresh subdirectory, then copy
+the handoff and notes to this workspace with paths rebased to that subdirectory.
+Keep worker execution and paid model generation out of delegated preparation.
 
-Check the existing adapter against these installed interfaces:
+For other tasks, build the binding using these installed interfaces:
 
 - {core.joinpath('app', 'bindings.py')}: AssemblyDependencies, ProviderRegistry,
   BatchAssemblyContext, Environment, ActionRunnerBinding.
@@ -183,7 +185,7 @@ Paths are relative to prepared.json, or absolute for reused existing inputs.
 Replace every example placeholder with a real identity. Include the origin of
 newly written code as a local source and give its actual version/revision.
 
-If the required artifacts cannot be prepared, write a blocked handoff instead:
+If a concrete dependency still prevents implementation or validation, record the failed check and write a blocked handoff:
 
 ```json
 {{

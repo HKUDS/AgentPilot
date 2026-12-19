@@ -1,6 +1,6 @@
 ---
 name: agentpilot
-description: Prepare and run AgentPilot improvements through one entry. Use when the user requests AgentPilot or iterative improvement with it. The current agent fills missing task/evaluation inputs, then hands a ready environment to the configured AgentPilot runner.
+description: Prepare and run AgentPilot improvements through one entry. Use when the user requests AgentPilot or iterative improvement with it. The current agent fills missing task/evaluation inputs, writes missing adapters and hands a verified environment to the configured AgentPilot runner.
 ---
 
 # AgentPilot
@@ -28,10 +28,12 @@ For performance goals, establish a representative workload, preserve correctness
 
 Preparation may add acceptance checks, repair their setup or build a missing initial program when that is the user's task. Leave candidate optimization to the configured worker after handoff. Do not substitute repeated edits by the current agent for the requested RSI loop. Keep useful observations and commands with existing project artifacts or in the conversation; no separate host policy, memory schema or checkpoint system is needed.
 
-## Hand off, or identify the missing prerequisite
+## Build the environment and continue
 
-Read [references/formal.md](references/formal.md) once a relevant adapter/configuration is available. Assess readiness from its actual configuration and execution evidence: it must use the intended program and evaluator, produce usable baseline/smoke measurements, and have the required worker, proposer/provider and budget settings. Arena research can reuse worker login for proposer and Memory policy calls when their API credentials are absent; task evaluation and UCB embeddings still need their configured providers. Login reuse does not make calls free. Static configuration or manifest validation is insufficient.
+If no compatible adapter exists, **write and test the missing adapter yourself** as part of preparation. Follow [references/adapters.md](references/adapters.md) for the Python task interface and other project-specific bindings. Preserve the actual objective, existing inputs, edits and commit restrictions. Use a separate workspace. Repair failed smoke checks before handoff.
+
+Read [references/formal.md](references/formal.md) to verify and launch the selected route. Assess readiness from its actual configuration and execution evidence: it must use the intended program and evaluator, produce usable baseline/smoke measurements, and have the required worker, proposer/provider and budget settings. Arena research can reuse worker login for proposer and Memory policy calls when their API credentials are absent; task evaluation and UCB embeddings still need their configured providers. Login reuse does not make calls free. Static configuration or manifest validation is insufficient.
 
 When ready, continue directly into the existing runner within the user's request and budget; do not stop after printing a launch command. Use its real run records to establish that proposal, worker execution, evaluation and policy feedback occurred. Resume through that runner after interruption. Once handed off, do not make parallel candidate edits outside its worker.
 
-If the evaluator, adapter, model access or necessary user intent is still missing, report **preparation incomplete**, the checks actually performed and the specific next requirement. Ask only for information the project cannot supply. Do not silently build a generic environment adapter, substitute an unrelated benchmark, or claim RSI has run. Ordinary test discovery is supported; automatic formal integration of arbitrary projects is not yet provided. Respect commit/push restrictions, including when an adapter requires versioned candidate snapshots.
+If a concrete prerequisite still prevents preparation or execution, report **preparation incomplete**, the checks performed and the specific missing resource, authorization or decision. Ask only for information the project cannot supply. Never substitute an unrelated benchmark or claim a run based on preparation alone.

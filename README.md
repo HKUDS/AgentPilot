@@ -195,7 +195,7 @@ In your project, choose your agent's entry below, then describe your task:
 
 Example task: `Help me improve this project's performance and make it run faster.`
 
-The agent prepares missing task/eval inputs and checks the adapter, evaluation, and model/worker setup. It starts the RSI loop when ready, or explains what's missing. [Task and eval setup](agentpilot/docs/host-coding.md#datasets-and-evaluation).
+The agent prepares missing programs, tasks and evaluations. It reuses an existing adapter or writes and tests one, then starts RSI when the environment and budget are ready. [Task and eval setup](agentpilot/docs/host-coding.md#datasets-and-evaluation).
 
 [Integrate other agents](agentpilot/docs/host-coding.md#supported-hosts).
 

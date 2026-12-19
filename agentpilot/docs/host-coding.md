@@ -1,6 +1,6 @@
 # Use AgentPilot in your coding agent
 
-Use `/agentpilot` (or your host’s spelling below) to prepare and run an RSI experiment. The current agent fills in missing task/eval inputs, then starts the existing Arena or core runner when its adapter and evaluation are ready. If a prerequisite is missing, it explains what is needed; it does not replace AgentPilot with its own editing loop.
+Use `/agentpilot` (or your host’s spelling below) to prepare and run an RSI experiment. The current agent prepares missing programs, tasks, evaluations and adapters, then starts the existing Arena or core runner when its adapter and evaluation are ready. If a prerequisite is missing, it explains what is needed; it does not replace AgentPilot with its own editing loop.
 
 ## Install once
 
@@ -87,13 +87,69 @@ The agent assesses readiness from the actual configuration and evaluation result
 
 **Already configured:** give the agent the runtime configuration or existing run directory. It follows the [Arena integration](../integrations/arena/README.md), [core environment](environment-adapters.md), or [Arena benchmark guide](../../arena/README.md) appropriate to that configuration. The formal UCB/Textual Policy Learning loop and its persisted state remain unchanged.
 
-**Missing task or eval:** the current agent inspects the project, prepares the missing inputs and checks the actual evaluator. It can use the [existing preparation interfaces](../integrations/arena/docs/preparation.md) without dispatching another worker. It then launches the configured runner if ready; otherwise it reports the missing prerequisite. Automatic formal integration of arbitrary projects is not yet supported. The built-in Arena setup targets Harbor/Terminus 2 on AIME or Terminal-Bench; other projects need an implemented [environment adapter](environment-adapters.md).
+**Missing task or eval:** the current agent inspects the project, prepares the missing inputs and checks the actual evaluator. It can use the [existing preparation interfaces](../integrations/arena/docs/preparation.md) without dispatching another worker. When no adapter fits, the host [writes and verifies a task adapter](../src/agentpilot/host/skills/agentpilot/references/adapters.md) before launching the runner. The built-in Arena setup targets Harbor/Terminus 2 on AIME or Terminal-Bench. Other projects can use the Python route below or a [custom core binding](environment-adapters.md).
 
 **Custom eval:** give the command and success criterion, for example: `Use python evaluation/check.py; preserve output quality while reducing runtime.` The agent verifies that it measures the goal and detects relevant failures. Formal runs also require the corresponding task source, worker and environment adapter. A passing test command or static configuration check alone is insufficient.
 
 **Model access:** the Arena research runner can reuse a configured worker CLI's model/login for proposer and Memory policy calls when their API credentials are absent. Use `--proposer-access worker --policy-access worker` to select this explicitly. Task evaluation and UCB embeddings retain their provider requirements; custom core adapters own their own provider assembly. CLI calls retain budget allowances with external billing, so login reuse does not make the entire loop free. See [worker access](../integrations/arena/docs/workers.md#reuse-the-worker-for-proposer-and-policy-calls).
 
 **A/B/C datasets:** use the selected formal environment's protocol. A provides development evidence, B supplies validation feedback, and C is held out until final evaluation. Do not use C to guide subsequent improvement. Discovering project tests does not automatically create these splits.
+
+## Goal-only execution
+
+For a deterministic Python 3.12 standard-library function with exact JSON output,
+the current host can write the [task adapter and starting program](../src/agentpilot/host/skills/agentpilot/references/adapters.md)
+directly. This is the default interactive workflow. It works without a model call
+during preparation when both files are available.
+
+To test the same path unattended with just a goal, install the core with its
+`openai` extra. Set `OPENROUTER_API_KEY` and `MODEL` to an authorized OpenRouter
+key and model supporting structured outputs. This example uses one action and
+makes paid requests. Git and Docker with the specified Python image are required.
+
+```bash
+docker pull python:3.12-slim-bookworm
+agentpilot project prepare \
+  --goal "Extract a Markdown table of contents, skipping fenced code and resolving duplicate anchors." \
+  --model "$MODEL" --output runs/markdown --generate-missing --execute --rounds 1
+```
+
+* Supply `--program solution.py` or `--adapter adapter.py` to reuse existing inputs.
+  The new workspace contains a private Git copy. The files you supply stay unchanged.
+* `--generate-missing` authorizes sending the goal and, for a missing adapter, any
+  supplied program to OpenRouter. A missing program is generated from the goal and
+  public contract. For a generated adapter, a separate request solves two short
+  development inputs without the reference answers. If the controls disagree,
+  a separate implementation computes both before proceeding. A reviewer checks development
+  results against the goal. When the reviewer disputes an answer, a second
+  implementation independently computes it before the grader can change.
+  Unresolved disagreements stop the handoff. Comparison inputs are then generated
+  separately and withheld from the initial program and worker. Check the contract
+  and coverage yourself. Different calls to one model can share blind spots.
+* Generation from a goal can make up to 20 preparation calls. Adapter, control,
+  comparison, program and up to two independent reference generators each allow
+  three attempts. Development review allows two calls. Supplied files skip their generation
+  steps. The runner has its own calls and receipts.
+* Omit `--execute --rounds 1` to stop at the smoke-tested handoff. When authorized,
+  the host can continue directly with `agentpilot run` on the generated
+  `runtime.toml`. Execution sends source and development evidence to the selected
+  model. The proposer, worker and Memory policy can each make billable calls.
+  Rounds count attempted actions, with up to two worker calls per action. They
+  impose no dollar ceiling. Use a separate provider limit if required.
+* The JSON result includes `feedback` on execution. A valid `adaptive_b` observation
+  indicates paired evaluation. A `realization` rejection has no paired measurement.
+  Policy updates can occur for either. Check `execution/*/measurements.json` for
+  comparison rows and candidate commit IDs. Inspect a candidate with
+  `git -C runs/markdown/program show COMMIT:src/solution.py`.
+* Keep the output private. It contains the generated evaluation, provider receipts,
+  frozen pairs, program and run records. For interrupted execution use
+  `agentpilot resume --config runs/markdown/runtime.toml --batch-id batch-1`.
+  Preserve unresolved receipts. Use a new workspace if the program or evaluation changes.
+
+This shortcut measures deterministic correctness on a fixed set of scenarios.
+The host still needs to verify that the measurements capture the goal. Use a
+project-specific binding for other objectives such as latency, subjective writing
+quality, native builds or tasks requiring external services.
 
 ## Inspect and resume
 
