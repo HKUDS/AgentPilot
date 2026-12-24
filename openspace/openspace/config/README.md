@@ -64,6 +64,11 @@ ignore local `.env` files; it cannot be enabled from `.env` itself.
 | `SEARCHAPI_API_KEY` | Key for searches that explicitly select SearchApi. The key alone does not enable it. | — |
 | `OPENSPACE_SEARCHAPI_SEARCH_URL` | Optional trusted endpoint that receives the search query and the SearchApi key | — |
 | `OPENSPACE_SEARCHAPI_RESOLVE_LINKS` | Replace Google redirect links in SearchApi results with the page they point to | `true` |
+| `TINYFISH_API_KEY` | Key for searches that explicitly select TinyFish. The key alone does not enable it. | — |
+| `OPENSPACE_TINYFISH_SEARCH_URL` | Optional trusted endpoint that receives the search query and the TinyFish key | — |
+| `FIRECRAWL_API_KEY` | Optional API key for searches that explicitly select Firecrawl. The key alone does not enable it. | - |
+| `OPENSPACE_FIRECRAWL_SEARCH_URL` | Trusted Firecrawl endpoint that receives the query and API key | `https://api.firecrawl.dev/v2/search` |
+| `BOXD_API_KEY` / `BOXD_ORG` / `BOXD_REGION` | boxd key, org and region for the `boxd` MCP sandbox provider | — |
 | `OPENSPACE_WEB_FETCH_MODEL` | Optional model override for applying prompts to fetched pages | — |
 | `OPENSPACE_ENABLE_RECORDING` | Record execution traces | `true` |
 | `OPENSPACE_MAX_OUTPUT_TOKENS_RECOVERY_LIMIT` | Number of no-tool max-output recovery nudges before stopping a turn | `3` |
@@ -212,6 +217,39 @@ cp openspace/config/config_mcp.json.example openspace/config/config_mcp.json
 }
 ```
 
+### Running MCP servers in a sandbox
+
+Set `"sandbox": true` in the `mcp` section of `config_grounding.json` to run stdio MCP
+servers remotely. OpenSpace skips local package installation for these servers.
+HTTP and WebSocket server definitions keep their existing transports.
+
+- `e2b` is the default. Install `e2b-code-interpreter` and set `E2B_API_KEY`. It uses
+  the existing HTTPS gateway.
+- `boxd` creates an isolated machine for each stdio server. Install
+  `pip install "openspace[boxd]"` and set `BOXD_API_KEY`. You can also set
+  `BOXD_ORG` and `BOXD_REGION`. OpenSpace streams MCP messages through the
+  authenticated boxd SDK without publishing an MCP port. The server command,
+  its configured environment and tool calls run on the remote machine.
+  Use only trusted servers and snapshots. Listing tools can start billable machines.
+
+```json
+{
+  "mcp": {
+    "sandbox": true,
+    "sandbox_provider": "boxd",
+    "sandbox_options": { "region": "fra", "vcpu": 2, "memory": "8G" }
+  }
+}
+```
+
+Boxd options include `region`, `org`, `vcpu`, `memory`, `labels`, `name_prefix`,
+`from_snapshot`, `auto_suspend_timeout` and `delete_after`. OpenSpace requests
+deletion when the session closes or initialization fails. The
+[automatic deletion timer](https://docs.boxd.sh/guides/delete-after) also limits
+machine lifetime if the client exits unexpectedly. Set `delete_after` to a positive
+integer in seconds (default 3600). Choose a longer lifetime for longer tasks.
+The deadline applies even while the server is active.
+
 ## 5. Execution Mode
 
 The shell backend supports only local execution. This keeps Bash sandbox
@@ -258,7 +296,7 @@ Layered system — later files override earlier ones:
 | `web.search` | `search_model`, `search_api_key`, `search_base_url`, `max_searches_per_call`, `provider_order`, `fallback_search_provider` | By default, try Anthropic when configured, then the fallback providers. Set `provider_order` to override this order. |
 | `web.fetch` | `summarize_model`, `max_content_length`, `request_timeout`, `user_agent`, `preapproved_domains` | Web fetch settings; fetches URLs locally and applies a secondary model when needed |
 | `gui` | `mode`, `timeout`, `driver_type`, `screenshot_on_error`, `enable_visual_analysis`, `visual_analysis_mode`, `visual_analysis_timeout`, `visual_analysis_model` | Local/server mode, automation driver, GUI visual analysis fallback policy |
-| `mcp` | `timeout`, `sandbox`, `eager_sessions` | Request timeout (`30`s), E2B sandbox, lazy/eager server init |
+| `mcp` | `timeout`, `sandbox`, `sandbox_provider`, `sandbox_options`, `eager_sessions` | Request timeout (`30`s), sandbox on/off, sandbox provider (`"e2b"` or `"boxd"`) and its options, lazy/eager server init |
 | `tool_search` | `search_mode`, `max_tools`, `enable_llm_filter` | `"hybrid"` (semantic + LLM), max tools to return (`40`), embedding cache |
 | `tool_quality` | `enabled`, `enable_persistence`, `enable_quality_ranking` | Quality tracking for ranking and reporting |
 | `skills` | `enabled`, `skill_dirs`, `listing_enabled`, `discovery_enabled`, `discovery_max_results`, `post_tool_query_builder_*` | Skill exposure uses lightweight listing/discovery plus explicit `Skill` invocation. |
@@ -287,6 +325,30 @@ so that cited links name the real page. This can add up to 45 seconds to a
 search. A redirect that is not resolved in that time stays in the results, with
 its site in the title. Set `OPENSPACE_SEARCHAPI_RESOLVE_LINKS=false` to skip this
 step.
+
+#### Optional TinyFish search
+
+Set `web.search.provider_order` to `["tinyfish"]` or set
+`OPENSPACE_WEB_SEARCH_PROVIDER=tinyfish`, plus `TINYFISH_API_KEY`, to send
+search queries to [TinyFish](https://docs.tinyfish.ai/tinysearch/api/search).
+Add `duckduckgo` after `tinyfish` to retry there on errors. Domain filters are
+sent to TinyFish when they fit its 1,000-character limit and are also applied
+locally to the returned links. A longer domain list is applied locally only,
+so it can return fewer results. Results default to US/English. TinyFish may
+log search queries and use them to improve its service.
+
+#### Optional Firecrawl search
+
+Set `FIRECRAWL_API_KEY` and select Firecrawl with `web.search.provider_order` set to
+`["firecrawl"]` or `OPENSPACE_WEB_SEARCH_PROVIDER=firecrawl`. Add `duckduckgo`
+after `firecrawl` (for example `firecrawl,duckduckgo`) to fall back on errors.
+Setting `FIRECRAWL_API_KEY` alone does not change the default search route.
+Requests call the
+[Firecrawl `/v2/search` endpoint](https://docs.firecrawl.dev/api-reference/endpoint/search)
+with `includeDomains` / `excludeDomains` forwarded when domain filters are
+provided, and local domain filtering applied to the returned links. Override
+the endpoint URL with `OPENSPACE_FIRECRAWL_SEARCH_URL` for self-hosted
+deployments.
 
 ### Security config (`config_security.json`)
 
