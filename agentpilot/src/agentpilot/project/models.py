@@ -128,8 +128,11 @@ def save(path: Path, value):
     tmp.replace(path)
 
 
-def ask(client, model, path, instruction, data, fields):
+def ask(client, model, path, instruction, data, fields, *, choices=None):
     """Keep actual receipts. Never re-dispatch an interrupted or changed request."""
+    properties = {key: {"type": "string"} for key in fields}
+    for key, options in (choices or {}).items():
+        properties[key]["enum"] = list(options)
     request = CompletionRequest(
         model=model,
         system=instruction,
@@ -139,7 +142,7 @@ def ask(client, model, path, instruction, data, fields):
         max_output_tokens=8192,
         response_schema={
             "type": "object",
-            "properties": {key: {"type": "string"} for key in fields},
+            "properties": properties,
             "required": list(fields),
             "additionalProperties": False,
         },
@@ -185,6 +188,7 @@ def ask(client, model, path, instruction, data, fields):
         not isinstance(result, dict)
         or set(result) != set(fields)
         or any(not isinstance(v, str) for v in result.values())
+        or any(result[k] not in properties[k]["enum"] for k in choices or ())
     ):
         raise InvalidResponse("invalid structured response", receipt["cost_usd"])
     return result, receipt["cost_usd"]

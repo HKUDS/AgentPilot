@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import dataclass
 from difflib import unified_diff
 
@@ -12,6 +13,28 @@ from .author import author
 from .checks import answers, protected_inputs
 from .models import DispatchError, InvalidResponse, ask, save
 from .properties import check_pairs, source_text
+
+PUBLIC_EVIDENCE = """The edit_patterns summarize public results since the last
+suite change. Equal patterns can come from very different edits. Several
+edits passing the same cases are not independent evidence of generalization.
+If the same narrow contrast keeps recurring, look for another context that
+separates the explanations or tests a behavior the edits could break."""
+
+
+def public_patterns(development, history):
+    """Count distinct public outcome patterns, resetting on any suite revision."""
+    counts = Counter()
+    for row in history:
+        if row.get("status") == "accepted":
+            counts.clear()
+        for attempt in row.get("attempts", ()):
+            passed = set(attempt["development_passes"])
+            counts[tuple(key for key in development if key in passed)] += 1
+    return [
+        {"passed": list(keys), "edits": count}
+        for keys, count in counts.items()
+    ]
+
 
 EXPERIMENT = """Design a small experiment to falsify a misconception that both the
 program and grader could share. You have the user goal, public source and coverage,
@@ -462,6 +485,7 @@ def investigate(
 ):
     """Predict before execution. Unscored trials cannot update the suite or the program."""
     candidates = candidates or {}
+    patterns = public_patterns(development, history)
     changes = {}
     for name, candidate in candidates.items():
         passed = set(candidate.development_passes)
@@ -489,7 +513,8 @@ def investigate(
             client,
             model,
             folder / "experiment.json",
-            EXPERIMENT + COMPARE if changes else EXPERIMENT,
+            EXPERIMENT + ("\n\n" + PUBLIC_EVIDENCE if patterns else "")
+            + (COMPARE if changes else ""),
             {
                 "goal": project.suite.goal,
                 "source": source,
@@ -502,11 +527,7 @@ def investigate(
                     }
                     for key, row in development.items()
                 },
-                "candidate_passes": [
-                    attempt["development_passes"]
-                    for row in history
-                    for attempt in row.get("attempts", ())
-                ],
+                "edit_patterns": patterns,
                 "previous_diagnoses": [
                     {k: row[k] for k in ("hypothesis", "status", "unresolved") if k in row}
                     for row in history

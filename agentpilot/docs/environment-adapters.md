@@ -105,6 +105,49 @@ and remeasure candidates on the same suite. Do not modify an in-flight plan,
 reuse scores across suites, admit controls to the archive or award solver
 Effectiveness for changing an evaluation. Sealed holdouts stay outside this loop.
 
+### Investigating noisy trajectories
+
+A host that can repeat a task in a fresh environment can opt into
+[trajectory.investigate](../src/agentpilot/project/trajectory.py) between
+batches. The proposer can repeat a development case, try a reserve case, or
+decline. It can run a measured edit alongside the incumbent. The second
+request sees these observations before choosing a research direction. No
+additional service or reviewer is needed.
+
+```python
+from agentpilot.project.trajectory import investigate
+
+observation, proposal = investigate(
+    client, model, review_directory,
+    goal=goal, contract=policy_interface, source=incumbent_source,
+    development=public_rows, history=public_history, candidates=alternatives,
+    reserve=public_probes, experiments=earlier_public_probes,
+    sample=run_public_trial,
+)
+```
+
+* Use a separate directory per review. Send only public inputs, outcomes,
+  histories, and candidate edits. Keep development and reserve IDs disjoint.
+  Each candidate provides `source` and `development_passes`. The host restricts
+  choices to supplied IDs and checks replies even if the provider does not
+  enforce the response schema.
+* Implement `run_public_trial(case_id, source)` as an isolated run. Persist
+  it by review, case and program so retries reuse the same observation.
+  Return a small JSON object with `passed` (a boolean, or `None` for a missing
+  result) and any public execution details useful for the next decision.
+  A review spends up to two fresh trials. Keep their results separate from
+  the measurements used for ranking.
+* Treat the returned proposal as a request. For `add_tasks`, freeze the
+  selected reserve case and its preassigned private partner before inspecting
+  the partner's score. A passing case may detect a regression in a future
+  edit. Remeasure both programs on a revised suite and retain the original
+  confirmation criteria. The host owns publication and evaluation budgets.
+
+The deterministic project loop also groups previous edits by which public
+cases passed. It resets these groups after a suite revision. A recurring
+pattern suggests a contrast worth investigating. The count is the number of
+edits that shared that outcome.
+
 ### Try the text example
 
 The [text adapter](../src/agentpilot/examples/open_ended.py) generates a short
