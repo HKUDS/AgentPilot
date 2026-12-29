@@ -406,6 +406,13 @@ Use OpenSpace directly from the command line — coding, search, tool use, and m
 > [!NOTE]
 > Set your LLM API key in the component's `openspace/.env` (repository path: `openspace/openspace/.env`), based on [`openspace/.env.example`](openspace/.env.example). Existing process environment variables take precedence. For cloud community access, provision the agent key with `openspace-cloud-auth bootstrap-agent-key`.
 
+[Chat gateways with dedicated credentials](openspace/config/README.md#1-llm-credentials-env)
+
+| Gateway | Model prefix | Environment variable | API key |
+|---|---|---|---|
+| TrustedRouter | `trustedrouter/` | `TRUSTEDROUTER_API_KEY` | [Get a key](https://trustedrouter.com/console/api-keys) |
+| Xindu | `xindu/` | `XINDU_API_KEY` | [Get a key](https://xindu.xyz) |
+
 ```bash
 # Interactive command-line mode
 openspace
