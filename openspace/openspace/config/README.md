@@ -83,6 +83,7 @@ ignore local `.env` files; it cannot be enabled from `.env` itself.
 | `OPENSPACE_TINYFISH_SEARCH_URL` | Optional trusted endpoint that receives the search query and the TinyFish key | — |
 | `FIRECRAWL_API_KEY` | Optional API key for searches that explicitly select Firecrawl. The key alone does not enable it. | - |
 | `OPENSPACE_FIRECRAWL_SEARCH_URL` | Trusted Firecrawl endpoint that receives the query and API key | `https://api.firecrawl.dev/v2/search` |
+| `OPENSPACE_WEBROUTER_USE_KEYS` | Set to `true` to let WebRouter searches also use search provider keys from the environment. Those providers may bill you. | `false` |
 | `BOXD_API_KEY` / `BOXD_ORG` / `BOXD_REGION` | boxd key, org and region for the `boxd` MCP sandbox provider | — |
 | `OPENSPACE_WEB_FETCH_MODEL` | Optional model override for applying prompts to fetched pages | — |
 | `OPENSPACE_ENABLE_RECORDING` | Record execution traces | `true` |
@@ -349,6 +350,25 @@ with `includeDomains` / `excludeDomains` forwarded when domain filters are
 provided, and local domain filtering applied to the returned links. Override
 the endpoint URL with `OPENSPACE_FIRECRAWL_SEARCH_URL` for self-hosted
 deployments.
+
+#### Optional WebRouter search
+
+[WebRouter](https://github.com/Nimbleway/webrouter) is an open-source library that
+calls several search providers through one interface. Install it with
+`pip install "openspace[webrouter]"`, then set `web.search.provider_order` to
+`["webrouter"]` or `OPENSPACE_WEB_SEARCH_PROVIDER=webrouter`. Installing it alone
+does not change the default search route.
+
+No key is needed. Your query goes to free, rate-limited
+[search providers](https://docs.webrouter.net/providers), and WebRouter tries the
+next one when a provider fails or finds nothing. Add `duckduckgo` after `webrouter`
+to retry there on errors. Domain filters are sent with the search and are also
+applied locally to the returned links.
+
+By default WebRouter ignores search provider keys in your environment. Set
+`OPENSPACE_WEBROUTER_USE_KEYS=true` to use them. WebRouter can then send the query
+to any search provider whose key is set, and that provider may bill you. This
+includes a model provider's key if that provider also offers search.
 
 ### Security config (`config_security.json`)
 

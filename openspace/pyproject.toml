@@ -69,6 +69,10 @@ boxd = [
     "boxd>=0.3.2",
 ]
 
+webrouter = [
+    "webrouter>=0.20.0,<1",
+]
+
 all = [
     "openspace[macos]; sys_platform == 'darwin'",
     "openspace[linux]; sys_platform == 'linux'",

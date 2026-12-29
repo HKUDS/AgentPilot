@@ -35,6 +35,7 @@ from openspace.tools.web_search_tool import (
     SerpAPISearchProvider,
     TavilySearchProvider,
     TinyFishSearchProvider,
+    WebRouterSearchProvider,
     WebSearchProvider,
     WebSearchTool,
 )
@@ -271,6 +272,8 @@ def _build_search_provider(
         return TinyFishSearchProvider(max_results=max_results)
     if normalized == "firecrawl":
         return FirecrawlSearchProvider(max_results=max_results)
+    if normalized == "webrouter":
+        return WebRouterSearchProvider(max_results=max_results)
     if normalized in {"serpapi", "serp"}:
         return SerpAPISearchProvider(max_results=max_results)
     if normalized in {"duckduckgo", "ddg"}:
