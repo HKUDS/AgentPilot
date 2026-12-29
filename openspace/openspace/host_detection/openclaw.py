@@ -22,7 +22,11 @@ import os
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from openspace.host_detection.nanobot import PROVIDER_REGISTRY, TRUSTEDROUTER_API_BASE
+from openspace.host_detection.nanobot import (
+    DEDICATED_GATEWAYS,
+    PROVIDER_REGISTRY,
+    dedicated_gateway,
+)
 
 logger = logging.getLogger("openspace.host_detection")
 
@@ -292,9 +296,10 @@ def try_read_openclaw_config(model: str) -> Optional[Dict[str, Any]]:
     if not env_block:
         return None
 
-    if (model or "").lower().startswith("trustedrouter/"):
-        key = _pick_env(env_block, ("TRUSTEDROUTER_API_KEY",))
-        return {"api_key": key, "api_base": TRUSTEDROUTER_API_BASE} if key else None
+    gateway = dedicated_gateway(model)
+    if gateway:
+        key = _pick_env(env_block, (f"{gateway.upper()}_API_KEY",))
+        return {"api_key": key, "api_base": DEDICATED_GATEWAYS[gateway]} if key else None
 
     explicit_kwargs = _extract_explicit_llm_kwargs(env_block)
     provider_kwargs = _match_provider_env(model or "", env_block)

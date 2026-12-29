@@ -147,40 +147,42 @@ def _provider_native_api_key(model: str) -> str:
     return _pick_first_env(env_names)
 
 
-def _is_trustedrouter_model(model: Optional[str]) -> bool:
-    return (model or "").lower().startswith("trustedrouter/")
-
-
-def _route_trustedrouter(model: str) -> tuple[str, Dict[str, Any]]:
+def _route_dedicated_gateway(gateway: str, model: str) -> tuple[str, Dict[str, Any]]:
     """Resolve only dedicated credentials, before generic overrides or fallback keys."""
     from openspace.host_detection.nanobot import (
-        TRUSTEDROUTER_API_BASE,
+        DEDICATED_GATEWAYS,
         try_read_nanobot_config,
     )
     from openspace.host_detection.openclaw import try_read_openclaw_config
 
+    # TrustedRouter also has IDs of its own, such as trustedrouter/auto.
+    has_native_ids = gateway == "trustedrouter"
     model_id = model.split("/", 1)[1]
-    if not all(part.strip() for part in model_id.split("/")):
-        raise ValueError("Expected trustedrouter/<vendor>/<model> or trustedrouter/<model>")
+    if not all(part.strip() for part in model_id.split("/")) or (
+        "/" not in model_id and not has_native_ids
+    ):
+        native_form = f" or {gateway}/<model>" if has_native_ids else ""
+        raise ValueError(f"Expected {gateway}/<vendor>/<model>{native_form}")
 
-    key = os.environ.get("TRUSTEDROUTER_API_KEY", "").strip()
+    env_name = f"{gateway.upper()}_API_KEY"
+    key = os.environ.get(env_name, "").strip()
     if not key:
         config = try_read_nanobot_config(model) or try_read_openclaw_config(model)
         key = config.get("api_key") if config else None
     if not key:
-        raise ValueError("Set TRUSTEDROUTER_API_KEY to use TrustedRouter models")
+        raise ValueError(f"Set {env_name} to use {gateway}/* models")
 
     # LiteLLM's OpenAI client strips the first prefix. Keep native IDs like
     # trustedrouter/auto intact and send vendor IDs as <vendor>/<model>.
     if "/" not in model_id:
-        model_id = f"trustedrouter/{model_id}"
-    return f"openai/{model_id}", {"api_key": key, "api_base": TRUSTEDROUTER_API_BASE}
+        model_id = f"{gateway}/{model_id}"
+    return f"openai/{model_id}", {"api_key": key, "api_base": DEDICATED_GATEWAYS[gateway]}
 
 
 def build_llm_kwargs(model: str) -> tuple[str, Dict[str, Any]]:
     """Build litellm kwargs and resolve model for OpenSpace's LLM client.
 
-    TrustedRouter models require a dedicated key and use a fixed API base.
+    TrustedRouter and Voight models require a dedicated key and use a fixed API base.
     Other models use the following resolution order (highest → lowest priority):
 
     Tier 1 — Explicit ``OPENSPACE_LLM_*`` env vars::
@@ -206,9 +208,12 @@ def build_llm_kwargs(model: str) -> tuple[str, Dict[str, Any]]:
     Returns:
         ``(resolved_model, llm_kwargs_dict)``
     """
+    from openspace.host_detection.nanobot import DEDICATED_GATEWAYS, dedicated_gateway
+
     _load_env_once()
-    if _is_trustedrouter_model(model):
-        return _route_trustedrouter(model)
+    gateway = dedicated_gateway(model)
+    if gateway:
+        return _route_dedicated_gateway(gateway, model)
 
     kwargs: Dict[str, Any] = {}
     resolved_model = model
@@ -242,13 +247,13 @@ def build_llm_kwargs(model: str) -> tuple[str, Dict[str, Any]]:
         if not resolved_model and host_model:
             resolved_model = host_model
 
-        _GATEWAY_PROVIDERS = {"openrouter", "trustedrouter", "aihubmix", "siliconflow"}
+        _GATEWAY_PROVIDERS = {"openrouter", "aihubmix", "siliconflow", *DEDICATED_GATEWAYS}
         if (
             forced_provider
             and forced_provider in _GATEWAY_PROVIDERS
             and resolved_model
             and not resolved_model.lower().startswith(f"{forced_provider}/")
-            and not _is_trustedrouter_model(resolved_model)
+            and not dedicated_gateway(resolved_model)
             and not (model and has_explicit_llm_override)
         ):
             resolved_model = f"{forced_provider}/{resolved_model}"
@@ -256,8 +261,9 @@ def build_llm_kwargs(model: str) -> tuple[str, Dict[str, Any]]:
                 "Prepended gateway prefix: model=%r (forced_provider=%s)",
                 resolved_model, forced_provider,
             )
-        if _is_trustedrouter_model(resolved_model):
-            return _route_trustedrouter(resolved_model)
+        gateway = dedicated_gateway(resolved_model)
+        if gateway:
+            return _route_dedicated_gateway(gateway, resolved_model)
         kwargs.update(host_config)
         source = host_source or "host config"
 
