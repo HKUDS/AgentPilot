@@ -41,6 +41,20 @@ Without a dedicated key, configuration fails before making a request.
 Generic `OPENSPACE_LLM_*` overrides do not apply to these models.
 Setting the key alone leaves the default model and skill embeddings unchanged.
 
+[MartLLM](https://martllm.com/?ref=agent:openspace) works the same way: select
+a model with the `martllm/` prefix followed by its
+[model ID](https://api.martllm.com/v1/models) (always `<vendor>/<model>`), and
+set `MARTLLM_API_KEY`.
+
+```bash
+MARTLLM_API_KEY=mart_xxx
+OPENSPACE_MODEL=martllm/deepseek/deepseek-v4-flash
+```
+
+OpenSpace sends these chat requests to `https://api.martllm.com/v1`. The key
+lookup (environment, then nanobot's `providers.martllm.apiKey`, then OpenClaw's
+`MARTLLM_API_KEY`) and the rules above are the same as for TrustedRouter.
+
 ## 2. Environment Variables
 
 Set via `.env`, MCP config `env` block, or system environment.
@@ -55,6 +69,7 @@ ignore local `.env` files; it cannot be enabled from `.env` itself.
 | `OPENSPACE_LLM_API_KEY` | LLM API key (Tier 1 override) | — |
 | `OPENSPACE_LLM_API_BASE` | LLM API base URL | — |
 | `TRUSTEDROUTER_API_KEY` | Dedicated API key for `trustedrouter/*` chat models | — |
+| `MARTLLM_API_KEY` | Dedicated API key for `martllm/*` chat models | — |
 | `OLLAMA_API_BASE` | Local Ollama endpoint for `ollama/*` models | `http://127.0.0.1:11434` |
 | `OLLAMA_API_KEY` | Placeholder key for Ollama-compatible clients | `ollama` |
 | `OPENSPACE_LLM_EXTRA_HEADERS` | Extra LLM headers (JSON) | — |

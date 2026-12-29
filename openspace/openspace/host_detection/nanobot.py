@@ -18,7 +18,27 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("openspace.host_detection")
 
-TRUSTEDROUTER_API_BASE = "https://api.trustedrouter.com/v1"
+# Gateways whose models need a key of their own: a `<name>/...` model (or a
+# nanobot default provider of that name) never borrows another provider's
+# key or base, and their keys are never a fallback for other models.
+# name -> (display name, fixed API base, dedicated env var)
+DEDICATED_GATEWAYS: Dict[str, tuple] = {
+    "trustedrouter": ("TrustedRouter", "https://api.trustedrouter.com/v1", "TRUSTEDROUTER_API_KEY"),
+    "martllm":       ("MartLLM",       "https://api.martllm.com/v1",       "MARTLLM_API_KEY"),
+}
+TRUSTEDROUTER_API_BASE = DEDICATED_GATEWAYS["trustedrouter"][1]
+
+
+def dedicated_gateway(model: Optional[str], forced_provider: Optional[str] = None) -> Optional[str]:
+    """Return the dedicated gateway a model's prefix (or the forced provider) selects."""
+    model_lower = (model or "").lower()
+    prefix = model_lower.split("/", 1)[0] if "/" in model_lower else ""
+    if prefix in DEDICATED_GATEWAYS:
+        return prefix
+    if forced_provider in DEDICATED_GATEWAYS:
+        return forced_provider
+    return None
+
 
 PROVIDER_REGISTRY: List[tuple] = [
     # Gateways
@@ -100,15 +120,16 @@ def match_provider(
     model_prefix = model_lower.split("/", 1)[0] if "/" in model_lower else ""
     normalized_prefix = model_prefix.replace("-", "_")
 
-    # Keep TrustedRouter out of the registry's keyword and first-key fallbacks.
-    if normalized_prefix == "trustedrouter" or forced_provider == "trustedrouter":
-        p = providers.get("trustedrouter")
+    # Keep dedicated gateways out of the registry's keyword and first-key fallbacks.
+    gateway = dedicated_gateway(model, forced_provider)
+    if gateway:
+        p = providers.get(gateway)
         if not model or not isinstance(p, dict):
             return None
         key = p.get("apiKey") or p.get("api_key")
         if not isinstance(key, str) or not key.strip():
             return None
-        return {"api_key": key.strip(), "api_base": TRUSTEDROUTER_API_BASE}
+        return {"api_key": key.strip(), "api_base": DEDICATED_GATEWAYS[gateway][1]}
 
     # 1. Forced provider
     if forced_provider and forced_provider != "auto":
@@ -172,11 +193,12 @@ def try_read_nanobot_config(model: str) -> Optional[Dict[str, Any]]:
 
     match_model = model or nanobot_model or ""
     result = match_provider(providers, match_model, forced_provider)
-    if not result and match_model and not (model or "").lower().startswith("trustedrouter/"):
+    if not result and match_model and not dedicated_gateway(model):
         # A host-selected gateway can have its key in the environment or OpenClaw.
         # Preserve that selection even when nanobot has no key of its own.
-        if forced_provider == "trustedrouter" or match_model.lower().startswith("trustedrouter/"):
-            return {"_model": match_model, "_forced_provider": "trustedrouter"}
+        gateway = dedicated_gateway(match_model, forced_provider)
+        if gateway:
+            return {"_model": match_model, "_forced_provider": gateway}
 
     if result and nanobot_model:
         result["_model"] = nanobot_model
