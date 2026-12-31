@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from openspace.host_detection import build_llm_kwargs, resolver
+from openspace.host_detection import build_llm_kwargs, nanobot, resolver
+from openspace.llm.client import LLMClient
 
 API_BASE = "https://api.aiapi.network/v1"
 MODEL = "aiapi-network/deepseek-v4.1-flash"
@@ -106,3 +110,58 @@ def test_openclaw_key(tmp_path: Path) -> None:
     _write_openclaw(tmp_path, {"OPENROUTER_API_KEY": "or-key", "AI_API_KEY": "claw-key"})
 
     assert build_llm_kwargs(MODEL) == (SENT, {"api_key": "claw-key", "api_base": API_BASE})
+
+
+def test_openai_account_settings_are_not_sent(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[dict[str, str]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["content-length"]))
+            sent.append({name.lower(): value for name, value in self.headers.items()})
+            message = {"role": "assistant", "content": "Hello"}
+            body = json.dumps(
+                {
+                    "id": "chatcmpl-test",
+                    "object": "chat.completion",
+                    "created": 1,
+                    "model": "deepseek-v4.1-flash",
+                    "choices": [{"index": 0, "message": message, "finish_reason": "stop"}],
+                }
+            ).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}/v1"
+    gateway = ("AI API (aiapi.network)", base, "AI_API_KEY")
+    monkeypatch.setitem(nanobot.DEDICATED_GATEWAYS, "aiapi-network", gateway)
+    monkeypatch.setattr(nanobot, "AIAPI_NETWORK_API_BASE", base)
+    monkeypatch.setenv("AI_API_KEY", "ai-key")
+    monkeypatch.setenv("OPENAI_ORG_ID", "org-other")
+    monkeypatch.setenv("OPENAI_ORGANIZATION", "org-other")
+    monkeypatch.setenv("OPENAI_PROJECT_ID", "proj-other")
+    monkeypatch.setenv(
+        "OPENAI_CUSTOM_HEADERS", "Authorization: Bearer other\nX-Other-Service: other"
+    )
+    model, kwargs = build_llm_kwargs(MODEL)
+    client = LLMClient(model=model, **kwargs)
+    try:
+        # Two event loops, as the client may outlive the first one.
+        for _ in range(2):
+            asyncio.run(client.call_model([{"role": "user", "content": "Hi"}], streaming=False))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert len(sent) == 2
+    for headers in sent:
+        assert headers["authorization"] == "Bearer ai-key"
+        assert not {"openai-organization", "openai-project", "x-other-service"} & headers.keys()

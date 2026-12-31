@@ -34,6 +34,24 @@ def dedicated_gateway(model: Optional[str]) -> Optional[str]:
     prefix, separator, _ = (model or "").lower().partition("/")
     return prefix if separator and prefix in DEDICATED_GATEWAYS else None
 
+
+def without_openai_env(llm_kwargs: Dict[str, Any]) -> Dict[str, Any]:
+    """Give AI API requests an OpenAI client without the user's own OpenAI settings.
+
+    The SDK reads OPENAI_ORG_ID, OPENAI_PROJECT_ID and OPENAI_CUSTOM_HEADERS by
+    itself. They belong to another account, and the headers can even replace the
+    dedicated key. Call this per request: an async client is bound to its loop.
+    """
+    if llm_kwargs.get("api_base") != AIAPI_NETWORK_API_BASE:
+        return llm_kwargs
+    from openai import AsyncOpenAI, Omit
+
+    client = AsyncOpenAI(api_key=llm_kwargs.get("api_key"), base_url=AIAPI_NETWORK_API_BASE)
+    # LiteLLM sets the organization again from OPENAI_ORGANIZATION, so leave the header out here.
+    client._custom_headers = {"OpenAI-Organization": Omit(), "OpenAI-Project": Omit()}
+    return {**llm_kwargs, "client": client}
+
+
 PROVIDER_REGISTRY: List[tuple] = [
     # Gateways
     ("openrouter",  ("openrouter",),                  "https://openrouter.ai/api/v1"),

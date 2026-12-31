@@ -23,6 +23,7 @@ from openspace.services.tooling.prompt import (
 )
 # strip_meta removed in step 7.2 — normalize_messages_for_api supersedes it.
 
+from openspace.host_detection.nanobot import without_openai_env
 from .types import ModelResponse, TokenUsage, token_usage_from_dict
 from .effort import (
     EffortConfig,
@@ -1625,7 +1626,7 @@ class LLMClient:
             fallback_model=fallback_model,
             thinking_budget_tokens=thinking_budget_tokens,
             emit_events=emit_events,
-            **completion_kwargs,
+            **without_openai_env(completion_kwargs),
         )
 
         # Validate response
