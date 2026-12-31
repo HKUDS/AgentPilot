@@ -41,6 +41,22 @@ Without a dedicated key, configuration fails before making a request.
 Generic `OPENSPACE_LLM_*` overrides do not apply to these models.
 Setting the key alone leaves the default model and skill embeddings unchanged.
 
+For Xindu, prefix the model ID from your account with
+`xindu/`. [Get an API key](https://xindu.xyz) and put it in `XINDU_API_KEY`.
+
+```bash
+OPENSPACE_MODEL=xindu/gpt-6.3-astra
+```
+
+OpenSpace sends the bare model ID through the OpenAI-compatible chat endpoint
+at `https://xindu.xyz/v1`. It looks for `XINDU_API_KEY` in the environment,
+then nanobot's `providers.xindu.apiKey`, then OpenClaw's `XINDU_API_KEY`.
+An explicit `xindu/` selection requires one of these keys. Generic
+`OPENSPACE_LLM_*` settings cannot redirect this connection. Setting a key
+alone leaves the default model and embedding provider unchanged.
+Choose the gateway at startup. The interactive `/model` command changes
+the model name on the current connection. Restart OpenSpace to switch gateways.
+
 ## 2. Environment Variables
 
 Set via `.env`, MCP config `env` block, or system environment.
@@ -55,6 +71,7 @@ ignore local `.env` files; it cannot be enabled from `.env` itself.
 | `OPENSPACE_LLM_API_KEY` | LLM API key (Tier 1 override) | — |
 | `OPENSPACE_LLM_API_BASE` | LLM API base URL | — |
 | `TRUSTEDROUTER_API_KEY` | Dedicated API key for `trustedrouter/*` chat models | — |
+| `XINDU_API_KEY` | Dedicated API key for `xindu/*` chat models | — |
 | `OLLAMA_API_BASE` | Local Ollama endpoint for `ollama/*` models | `http://127.0.0.1:11434` |
 | `OLLAMA_API_KEY` | Placeholder key for Ollama-compatible clients | `ollama` |
 | `OPENSPACE_LLM_EXTRA_HEADERS` | Extra LLM headers (JSON) | — |

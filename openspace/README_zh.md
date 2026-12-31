@@ -323,6 +323,13 @@ cp -r openspace/host_skills/skill-discovery/ /path/to/your/agent/skills/
 > [!NOTE]
 > 按 [`openspace/.env.example`](openspace/.env.example) 在组件内的 `openspace/.env` 填写 LLM API 密钥，仓库路径为 `openspace/openspace/.env`；已有进程环境变量优先。如需访问云端社区，用 `openspace-cloud-auth bootstrap-agent-key` 创建并保存 agent key。
 
+[使用独立密钥的对话网关](openspace/config/README.md#1-llm-credentials-env)
+
+| 网关 | 模型前缀 | 环境变量 | API 密钥 |
+|---|---|---|---|
+| TrustedRouter | `trustedrouter/` | `TRUSTEDROUTER_API_KEY` | [获取密钥](https://trustedrouter.com/console/api-keys) |
+| Xindu | `xindu/` | `XINDU_API_KEY` | [获取密钥](https://xindu.xyz) |
+
 ```bash
 # 命令行交互模式
 openspace
