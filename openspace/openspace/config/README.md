@@ -79,6 +79,7 @@ ignore local `.env` files; it cannot be enabled from `.env` itself.
 | `OPENSPACE_WEB_SEARCH_PROVIDER` | Comma-separated search providers in priority order, e.g. `keenable,duckduckgo`. An explicit `web.search.provider_order` takes precedence. | — |
 | `KEENABLE_API_KEY` | Optional key for searches that explicitly select Keenable. The key alone does not enable it. | — |
 | `OPENSPACE_KEENABLE_SEARCH_URL` | Optional trusted endpoint that receives the search query and any configured Keenable key | — |
+| `CONTEXT_DEV_API_KEY` | Required for explicitly selected Context.dev web search. Setting the key does not enable the provider. | — |
 | `TINYFISH_API_KEY` | Key for searches that explicitly select TinyFish. The key alone does not enable it. | — |
 | `OPENSPACE_TINYFISH_SEARCH_URL` | Optional trusted endpoint that receives the search query and the TinyFish key | — |
 | `FIRECRAWL_API_KEY` | Optional API key for searches that explicitly select Firecrawl. The key alone does not enable it. | - |
@@ -325,6 +326,28 @@ apply locally to the returned links. Keenable uses its
 [public endpoint](https://docs.keenable.ai/api-reference/search-public) by
 default, subject to per-IP limits. Set `KEENABLE_API_KEY` for authenticated
 requests.
+
+#### Optional Context.dev search
+
+To use Context.dev alone, set `web.search.provider_order` to `["contextdev"]`
+or set `OPENSPACE_WEB_SEARCH_PROVIDER=contextdev` when the provider order is
+omitted or `[]`. Supply `CONTEXT_DEV_API_KEY` in the process environment. A
+missing key prevents a request to Context.dev. With `contextdev` alone, the
+search then fails. If you explicitly list another provider after `contextdev`,
+OpenSpace can still try that provider on error. Context.dev is not part of the
+automatic provider order or `fallback_search_provider` setting. If a nonempty
+provider order contains no recognized providers, including an order of only
+blank entries, OpenSpace can still use its previous non-Context.dev fallbacks.
+It will not select Context.dev from the environment in that case, and search
+fails if no other provider remains.
+
+OpenSpace sends the trimmed query (1–500 characters) and result limit to the
+[Context.dev web search API](https://docs.context.dev/search/web.md) and applies
+OpenSpace's domain filters locally. Authenticated requests can use
+[credits](https://docs.context.dev/account/credits.md#search-by-index) based on
+the results the API returns, even if OpenSpace filters them out. The adapter
+uses the configured result limit (8 by default, up to 20) and does not request
+highlights or retry Context.dev requests.
 
 #### Optional TinyFish search
 

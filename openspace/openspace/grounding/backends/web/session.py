@@ -28,6 +28,7 @@ from openspace.tools.web_search_tool import (
     ANTHROPIC_WEB_SEARCH_TOOL_TYPE,
     AnthropicServerWebSearchProvider,
     BraveSearchProvider,
+    ContextDevSearchProvider,
     DuckDuckGoHTMLSearchProvider,
     FirecrawlSearchProvider,
     KeenableSearchProvider,
@@ -197,6 +198,11 @@ def _provider_names(search_cfg: WebSearchConfig) -> list[str]:
         return _dedupe(explicit)
     configured = _split_csv(os.getenv("OPENSPACE_WEB_SEARCH_PROVIDER", ""))
     if configured:
+        if search_cfg.provider_order:
+            # A blank-only explicit order may fall back but cannot opt in to metered search.
+            configured = [
+                name for name in configured if name.lower() != ContextDevSearchProvider.name
+            ]
         return _dedupe(configured)
 
     names: list[str] = []
@@ -204,7 +210,11 @@ def _provider_names(search_cfg: WebSearchConfig) -> list[str]:
     if api_key:
         names.append("anthropic")
     fallback = search_cfg.fallback_search_provider or ""
-    names.extend(_split_csv(fallback))
+    # Keep metered Context.dev searches out of the legacy fallback chain.
+    names.extend(
+        name for name in _split_csv(fallback)
+        if name.lower() != ContextDevSearchProvider.name
+    )
     if not names:
         names.append("duckduckgo")
     return _dedupe(names)
@@ -267,6 +277,8 @@ def _build_search_provider(
         return BraveSearchProvider(max_results=max_results)
     if normalized == "keenable":
         return KeenableSearchProvider(max_results=max_results)
+    if normalized == ContextDevSearchProvider.name:
+        return ContextDevSearchProvider(max_results=max_results)
     if normalized == "tinyfish":
         return TinyFishSearchProvider(max_results=max_results)
     if normalized == "firecrawl":
