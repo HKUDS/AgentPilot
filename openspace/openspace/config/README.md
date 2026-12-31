@@ -79,6 +79,9 @@ ignore local `.env` files; it cannot be enabled from `.env` itself.
 | `OPENSPACE_WEB_SEARCH_PROVIDER` | Comma-separated search providers in priority order, e.g. `keenable,duckduckgo`. An explicit `web.search.provider_order` takes precedence. | — |
 | `KEENABLE_API_KEY` | Optional key for searches that explicitly select Keenable. The key alone does not enable it. | — |
 | `OPENSPACE_KEENABLE_SEARCH_URL` | Optional trusted endpoint that receives the search query and any configured Keenable key | — |
+| `SEARCHAPI_API_KEY` | Key for searches that explicitly select SearchApi. The key alone does not enable it. | — |
+| `OPENSPACE_SEARCHAPI_SEARCH_URL` | Optional trusted endpoint that receives the search query and the SearchApi key | — |
+| `OPENSPACE_SEARCHAPI_RESOLVE_LINKS` | Replace Google redirect links in SearchApi results with the page they point to | `true` |
 | `TINYFISH_API_KEY` | Key for searches that explicitly select TinyFish. The key alone does not enable it. | — |
 | `OPENSPACE_TINYFISH_SEARCH_URL` | Optional trusted endpoint that receives the search query and the TinyFish key | — |
 | `FIRECRAWL_API_KEY` | Optional API key for searches that explicitly select Firecrawl. The key alone does not enable it. | - |
@@ -325,6 +328,21 @@ apply locally to the returned links. Keenable uses its
 [public endpoint](https://docs.keenable.ai/api-reference/search-public) by
 default, subject to per-IP limits. Set `KEENABLE_API_KEY` for authenticated
 requests.
+
+#### Optional SearchApi search
+
+[SearchApi](https://www.searchapi.io/docs/google) returns Google results. It is
+a different service from SerpAPI (`serpapi`). Set `web.search.provider_order` to
+`["searchapi"]` or set `OPENSPACE_WEB_SEARCH_PROVIDER=searchapi`, and set
+`SEARCHAPI_API_KEY`. Add `duckduckgo` after `searchapi` to retry there on errors.
+Domain filters are sent as Google `site:` operators and also apply locally.
+
+Google gives some results as `google.com/goto` redirects. OpenSpace asks
+SearchApi for [their destinations](https://www.searchapi.io/docs/google-resolve-api),
+so that cited links name the real page. This can add up to 45 seconds to a
+search. A redirect that is not resolved in that time stays in the results, with
+its site in the title. Set `OPENSPACE_SEARCHAPI_RESOLVE_LINKS=false` to skip this
+step.
 
 #### Optional TinyFish search
 

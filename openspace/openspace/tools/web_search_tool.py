@@ -850,6 +850,209 @@ class SerpAPISearchProvider(WebSearchProvider):
         )
 
 
+SEARCHAPI_NO_RESULTS_ERROR = "Google didn't return any results."
+SEARCHAPI_RESOLVE_BATCH_SIZE = 25
+SEARCHAPI_RESOLVE_BUDGET_SECONDS = 45
+SEARCHAPI_RESOLVE_MAX_STALLED_ROUNDS = 2
+
+
+@dataclass
+class _SearchApiRow:
+    title: str
+    link: str
+    domain: str
+    snippet: str | None
+    link_token: str | None
+
+
+class SearchApiSearchProvider(WebSearchProvider):
+    """Google results from SearchApi (searchapi.io). Not related to SerpAPI."""
+
+    name = "searchapi"
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        endpoint: str | None = None,
+        max_results: int = DEFAULT_MAX_RESULTS,
+        resolve_links: bool | None = None,
+    ) -> None:
+        self.api_key = (api_key or os.getenv("SEARCHAPI_API_KEY", "")).strip()
+        self.endpoint = endpoint or os.getenv(
+            "OPENSPACE_SEARCHAPI_SEARCH_URL", "https://www.searchapi.io/api/v1/search"
+        )
+        self.max_results = max_results
+        if resolve_links is None:
+            setting = os.getenv("OPENSPACE_SEARCHAPI_RESOLVE_LINKS", "true")
+            resolve_links = setting.strip().lower() not in {"0", "false", "no", "off"}
+        self.resolve_links = resolve_links
+
+    async def search(
+        self,
+        *,
+        query: str,
+        allowed_domains: Sequence[str] | None = None,
+        blocked_domains: Sequence[str] | None = None,
+        context: Any = None,
+        abort_event: asyncio.Event | None = None,
+    ) -> ProviderSearchResponse:
+        if not self.api_key:
+            raise WebSearchProviderError("SEARCHAPI_API_KEY is not set")
+        if not self.api_key.isascii() or not self.api_key.isprintable():
+            # Checked here because an HTTP client error may repeat the bad header.
+            raise WebSearchProviderError("SEARCHAPI_API_KEY contains invalid characters")
+        data = await _get_json(
+            self.endpoint,
+            params={
+                "engine": "google",
+                "q": _searchapi_query(query, allowed_domains, blocked_domains),
+            },
+            headers=self._headers(),
+            abort_event=abort_event,
+            allow_redirects=False,
+            redact=self.api_key,
+        )
+        rows = _searchapi_rows(data)
+        if allowed_domains or blocked_domains:
+            # Google's site: operators let some other sites through. The link of a
+            # redirect is always google.com, so check the site of the row instead.
+            rows = [
+                row
+                for row in rows
+                if domain_allowed(
+                    f"https://{row.domain}" if row.link_token else row.link,
+                    allowed_domains,
+                    blocked_domains,
+                )
+            ]
+        rows = rows[: self.max_results]
+        if self.resolve_links:
+            await self._resolve_redirects(rows, abort_event)
+
+        hits = tuple(
+            SearchHit(
+                # An unresolved redirect hides its site, so name it in the title.
+                title=f"{row.title} ({row.domain})" if row.link_token and row.domain else row.title,
+                url=row.link,
+                snippet=row.snippet,
+            )
+            for row in rows
+            if row.link_token or domain_allowed(row.link, allowed_domains, blocked_domains)
+        )
+        return ProviderSearchResponse(
+            results=(SearchResult(tool_use_id="web_search_searchapi", content=hits),),
+            provider=self.name,
+        )
+
+    def _headers(self) -> dict[str, str]:
+        return {"Accept": "application/json", "Authorization": f"Bearer {self.api_key}"}
+
+    async def _resolve_redirects(
+        self, rows: Sequence[_SearchApiRow], abort_event: asyncio.Event | None
+    ) -> None:
+        """Replace google.com redirect links with their destinations, in place.
+
+        Best effort: a row that cannot be resolved in time keeps the redirect.
+        """
+        pending = {str(i): row for i, row in enumerate(rows) if row.link_token}
+        deadline = time.monotonic() + SEARCHAPI_RESOLVE_BUDGET_SECONDS
+        stalled_rounds = 0
+        while pending and stalled_rounds < SEARCHAPI_RESOLVE_MAX_STALLED_ROUNDS:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            batch = list(pending.items())[:SEARCHAPI_RESOLVE_BATCH_SIZE]
+            try:
+                data = await _post_json(
+                    f"{self.endpoint}?engine=google_resolve",
+                    {"results": [{"id": key, "link_token": row.link_token} for key, row in batch]},
+                    headers=self._headers(),
+                    abort_event=abort_event,
+                    timeout_seconds=remaining,
+                    allow_redirects=False,
+                    redact=self.api_key,
+                )
+            except (WebSearchProviderError, aiohttp.ClientError, TimeoutError, ValueError) as exc:
+                logger.warning("SearchApi could not resolve redirect links: %r", exc)
+                return
+            answers = data.get("results") if isinstance(data, Mapping) else None
+            if not isinstance(answers, list):
+                return
+
+            pending_before = len(pending)
+            for answer in answers:
+                key = str(answer.get("id")) if isinstance(answer, Mapping) else ""
+                if key not in pending:
+                    continue
+                if not answer.get("link_token"):
+                    row = pending.pop(key)
+                    link = str(answer.get("link") or "")
+                    if link.startswith(("http://", "https://")):
+                        row.link, row.link_token = link, None
+                elif answer.get("error"):
+                    del pending[key]
+            stalled_rounds = 0 if len(pending) < pending_before else stalled_rounds + 1
+
+            retry_after = data.get("retry_after")
+            delay = float(retry_after) if isinstance(retry_after, (int, float)) else 1.0
+            if pending and stalled_rounds < SEARCHAPI_RESOLVE_MAX_STALLED_ROUNDS:
+                if time.monotonic() + delay >= deadline:
+                    return
+                await _sleep_unless_aborted(delay, abort_event)
+
+
+def _searchapi_query(
+    query: str,
+    allowed_domains: Sequence[str] | None,
+    blocked_domains: Sequence[str] | None,
+) -> str:
+    if allowed_domains:
+        sites = " OR ".join(f"site:{_normalize_domain(domain)}" for domain in allowed_domains)
+        return f"{query} ({sites})"
+    if blocked_domains:
+        return " ".join([query, *(f"-site:{_normalize_domain(d)}" for d in blocked_domains)])
+    return query
+
+
+def _searchapi_rows(data: Any) -> list[_SearchApiRow]:
+    if not isinstance(data, Mapping):
+        raise WebSearchProviderError("Invalid SearchApi search response")
+    error = data.get("error")
+    if error and error != SEARCHAPI_NO_RESULTS_ERROR:
+        raise WebSearchProviderError(f"SearchApi error: {str(error)[:500]}")
+    organic = data.get("organic_results")
+    if organic is None and (error or data.get("search_metadata")):
+        return []
+    if not isinstance(organic, list):
+        raise WebSearchProviderError("Invalid SearchApi search response")
+    rows = [
+        _SearchApiRow(
+            title=str(item.get("title") or item["link"]),
+            link=str(item["link"]),
+            domain=str(item.get("domain") or "").strip(),
+            snippet=str(item.get("snippet") or "").strip() or None,
+            link_token=str(item.get("link_token") or "") or None,
+        )
+        for item in organic
+        if isinstance(item, Mapping) and item.get("link")
+    ]
+    if organic and not rows:
+        raise WebSearchProviderError("Invalid SearchApi search response")
+    return rows
+
+
+async def _sleep_unless_aborted(delay: float, abort_event: asyncio.Event | None) -> None:
+    if abort_event is None:
+        await asyncio.sleep(delay)
+        return
+    try:
+        await asyncio.wait_for(abort_event.wait(), timeout=delay)
+    except TimeoutError:
+        return
+    raise asyncio.CancelledError("WebSearch aborted")
+
+
 class DuckDuckGoHTMLSearchProvider(WebSearchProvider):
     name = "duckduckgo"
 
@@ -940,10 +1143,11 @@ async def _request_text(
     headers: Mapping[str, str] | None = None,
     json_payload: Mapping[str, Any] | None = None,
     abort_event: asyncio.Event | None = None,
+    timeout_seconds: float = SEARCH_TIMEOUT_SECONDS,
     allow_redirects: bool = True,
     redact: str | None = None,
 ) -> tuple[str, str | None]:
-    timeout = aiohttp.ClientTimeout(total=SEARCH_TIMEOUT_SECONDS)
+    timeout = aiohttp.ClientTimeout(total=timeout_seconds)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         request_task = asyncio.create_task(
             session.request(
@@ -1006,6 +1210,7 @@ async def _post_json(
     *,
     headers: Mapping[str, str] | None = None,
     abort_event: asyncio.Event | None = None,
+    timeout_seconds: float = SEARCH_TIMEOUT_SECONDS,
     allow_redirects: bool = True,
     redact: str | None = None,
 ) -> Any:
@@ -1015,6 +1220,7 @@ async def _post_json(
         json_payload=payload,
         headers=headers,
         abort_event=abort_event,
+        timeout_seconds=timeout_seconds,
         allow_redirects=allow_redirects,
         redact=redact,
     )
@@ -1063,6 +1269,8 @@ def _provider_from_name(name: str, *, max_results: int = DEFAULT_MAX_RESULTS) ->
         return FirecrawlSearchProvider(max_results=max_results)
     if normalized in {"serpapi", "serp"}:
         return SerpAPISearchProvider(max_results=max_results)
+    if normalized == "searchapi":
+        return SearchApiSearchProvider(max_results=max_results)
     if normalized in {"duckduckgo", "ddg"}:
         return DuckDuckGoHTMLSearchProvider(max_results=max_results)
     raise WebSearchProviderError(f"Unknown web search provider: {name}")
@@ -1243,6 +1451,7 @@ __all__ = [
     "TinyFishSearchProvider",
     "FirecrawlSearchProvider",
     "SerpAPISearchProvider",
+    "SearchApiSearchProvider",
     "DuckDuckGoHTMLSearchProvider",
     "WEB_SEARCH_TOOL_NAME",
     "WebSearchTool",
