@@ -41,6 +41,16 @@ Without a dedicated key, configuration fails before making a request.
 Generic `OPENSPACE_LLM_*` overrides do not apply to these models.
 Setting the key alone leaves the default model and skill embeddings unchanged.
 
+[AI API (aiapi.network)](https://docs.aiapi.network) works the same way with the
+`aiapi-network/` prefix, a [model ID](https://aiapi.network/models) and a key from
+https://aiapi.network/keys. Requests go to `https://api.aiapi.network/v1`; the
+fallbacks are nanobot's `providers.aiapi-network.apiKey` and OpenClaw's `AI_API_KEY`.
+
+```bash
+AI_API_KEY=xxx
+OPENSPACE_MODEL=aiapi-network/deepseek-v4.1-flash
+```
+
 ## 2. Environment Variables
 
 Set via `.env`, MCP config `env` block, or system environment.
@@ -55,6 +65,7 @@ ignore local `.env` files; it cannot be enabled from `.env` itself.
 | `OPENSPACE_LLM_API_KEY` | LLM API key (Tier 1 override) | — |
 | `OPENSPACE_LLM_API_BASE` | LLM API base URL | — |
 | `TRUSTEDROUTER_API_KEY` | Dedicated API key for `trustedrouter/*` chat models | — |
+| `AI_API_KEY` | Dedicated API key for `aiapi-network/*` chat models | — |
 | `OLLAMA_API_BASE` | Local Ollama endpoint for `ollama/*` models | `http://127.0.0.1:11434` |
 | `OLLAMA_API_KEY` | Placeholder key for Ollama-compatible clients | `ollama` |
 | `OPENSPACE_LLM_EXTRA_HEADERS` | Extra LLM headers (JSON) | — |
