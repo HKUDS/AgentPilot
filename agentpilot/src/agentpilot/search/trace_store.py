@@ -75,7 +75,12 @@ def _ensure_private_directory(path: Path) -> None:
         raise TraceStoreSecurityError(
             f"trace store path is not a real directory: {path}"
         )
-    if value.st_uid != os.geteuid() or value.st_mode & 0o077:
+    # Owner/mode checks are POSIX-only semantics: Windows has no usable
+    # st_uid/permission model for this, so the private-directory guarantee
+    # there rests on the symlink/real-directory checks above (#131).
+    if os.name == "posix" and (
+        value.st_uid != os.geteuid() or value.st_mode & 0o077
+    ):
         raise TraceStoreSecurityError(
             f"trace store directory must be owner-only: {path}"
         )
