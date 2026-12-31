@@ -22,7 +22,11 @@ import os
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from openspace.host_detection.nanobot import PROVIDER_REGISTRY, TRUSTEDROUTER_API_BASE
+from openspace.host_detection.nanobot import (
+    ATLASCLOUD_API_BASE,
+    PROVIDER_REGISTRY,
+    TRUSTEDROUTER_API_BASE,
+)
 
 logger = logging.getLogger("openspace.host_detection")
 
@@ -289,6 +293,10 @@ def try_read_openclaw_config(model: str) -> Optional[Dict[str, Any]]:
     if (model or "").lower().startswith("trustedrouter/"):
         key = _pick_env(env_block, ("TRUSTEDROUTER_API_KEY",))
         return {"api_key": key, "api_base": TRUSTEDROUTER_API_BASE} if key else None
+
+    if (model or "").lower().startswith("atlascloud/"):
+        key = _pick_env(env_block, ("ATLASCLOUD_API_KEY",))
+        return {"api_key": key, "api_base": ATLASCLOUD_API_BASE} if key else None
 
     explicit_kwargs = _extract_explicit_llm_kwargs(env_block)
     provider_kwargs = _match_provider_env(model or "", env_block)

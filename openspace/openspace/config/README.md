@@ -41,6 +41,23 @@ Without a dedicated key, configuration fails before making a request.
 Generic `OPENSPACE_LLM_*` overrides do not apply to these models.
 Setting the key alone leaves the default model and skill embeddings unchanged.
 
+To use [Atlas Cloud](https://www.atlascloud.ai/?utm_source=github&utm_medium=link&utm_campaign=AgentPilot) for chat, select a model
+with the `atlascloud/` prefix followed by its model ID (see the
+[docs](https://www.atlascloud.ai/docs?utm_source=github&utm_medium=link&utm_campaign=AgentPilot)) and set its dedicated key
+([get one here](https://console.atlascloud.ai/api-keys?utm_source=github&utm_medium=link&utm_campaign=AgentPilot)).
+
+```bash
+ATLASCLOUD_API_KEY=your-atlascloud-key
+OPENSPACE_MODEL=atlascloud/deepseek-ai/deepseek-v4-flash
+```
+
+OpenSpace sends these chat requests to `https://api.atlascloud.ai/v1`.
+If the key is missing from the environment, OpenSpace checks nanobot's
+`providers.atlascloud.apiKey` and then OpenClaw's `ATLASCLOUD_API_KEY`.
+Without a dedicated key, configuration fails before making a request.
+Generic `OPENSPACE_LLM_*` overrides do not apply to these models.
+Setting the key alone leaves the default model and skill embeddings unchanged.
+
 ## 2. Environment Variables
 
 Set via `.env`, MCP config `env` block, or system environment.
@@ -55,6 +72,7 @@ ignore local `.env` files; it cannot be enabled from `.env` itself.
 | `OPENSPACE_LLM_API_KEY` | LLM API key (Tier 1 override) | — |
 | `OPENSPACE_LLM_API_BASE` | LLM API base URL | — |
 | `TRUSTEDROUTER_API_KEY` | Dedicated API key for `trustedrouter/*` chat models | — |
+| `ATLASCLOUD_API_KEY` | Dedicated API key for `atlascloud/*` chat models | — |
 | `OLLAMA_API_BASE` | Local Ollama endpoint for `ollama/*` models | `http://127.0.0.1:11434` |
 | `OLLAMA_API_KEY` | Placeholder key for Ollama-compatible clients | `ollama` |
 | `OPENSPACE_LLM_EXTRA_HEADERS` | Extra LLM headers (JSON) | — |

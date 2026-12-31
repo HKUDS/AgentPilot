@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 logger = logging.getLogger("openspace.host_detection")
 
 TRUSTEDROUTER_API_BASE = "https://api.trustedrouter.com/v1"
+ATLASCLOUD_API_BASE = "https://api.atlascloud.ai/v1"
 
 PROVIDER_REGISTRY: List[tuple] = [
     # Gateways
@@ -110,6 +111,16 @@ def match_provider(
             return None
         return {"api_key": key.strip(), "api_base": TRUSTEDROUTER_API_BASE}
 
+    # Atlas Cloud is also kept out of the keyword and first-key fallbacks.
+    if normalized_prefix == "atlascloud" or forced_provider == "atlascloud":
+        p = providers.get("atlascloud")
+        if not model or not isinstance(p, dict):
+            return None
+        key = p.get("apiKey") or p.get("api_key")
+        if not isinstance(key, str) or not key.strip():
+            return None
+        return {"api_key": key.strip(), "api_base": ATLASCLOUD_API_BASE}
+
     # 1. Forced provider
     if forced_provider and forced_provider != "auto":
         p = providers.get(forced_provider)
@@ -177,6 +188,11 @@ def try_read_nanobot_config(model: str) -> Optional[Dict[str, Any]]:
         # Preserve that selection even when nanobot has no key of its own.
         if forced_provider == "trustedrouter" or match_model.lower().startswith("trustedrouter/"):
             return {"_model": match_model, "_forced_provider": "trustedrouter"}
+
+    if not result and match_model and not (model or "").lower().startswith("atlascloud/"):
+        # Same for Atlas Cloud: keep the selection and read the key from the env.
+        if forced_provider == "atlascloud" or match_model.lower().startswith("atlascloud/"):
+            return {"_model": match_model, "_forced_provider": "atlascloud"}
 
     if result and nanobot_model:
         result["_model"] = nanobot_model
