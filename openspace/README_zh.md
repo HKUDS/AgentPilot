@@ -300,6 +300,9 @@ Do not report success until `openspace-mcp --help` works, the MCP client can see
 >
 > `stdio` 最简单。HTTP 模式会把 OpenSpace 作为独立服务常驻，但 **不同宿主的注册写法不同**，而且 **调用方自己的 timeout 仍然生效**。
 
+> [!WARNING]
+> `execute_task` 可能运行 **5–10 分钟甚至更久**。许多 MCP 宿主的默认单次调用超时很短（常见 120 秒），会导致客户端报错超时、而 OpenSpace 仍在后台继续运行，产生"孤儿任务"并被误报为失败。请把宿主的 MCP 工具调用超时设置为 **至少 600 秒（10 分钟）**，例如上面的 `"toolTimeout": 600`。从 `stdio` 换成 SSE 或 streamable HTTP **不会**消除宿主侧的单次调用超时。如果宿主无法调大超时，请改用 `execute_task` 的 `wait=false` 参数，并轮询 `get_task_status`。
+
 **② 将 Skill 复制**到你的 Agent Skill 目录：
 
 ```bash

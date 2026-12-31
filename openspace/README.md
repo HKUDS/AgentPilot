@@ -383,6 +383,9 @@ directory is missing, stop and tell me exactly what is missing.
 >
 > `stdio` is the simplest option. HTTP modes keep OpenSpace as a standalone server, but **host-specific registration syntax** and **host-side timeouts** still apply.
 
+> [!WARNING]
+> `execute_task` can run for **5–10 minutes or longer**. Many MCP hosts enforce a short default per-call timeout (often 120 s), which kills the client call while OpenSpace keeps running in the background, leaving orphaned tasks reported as failures. Set your host's MCP tool-call timeout to **at least 600 seconds (10 minutes)**, e.g. `"toolTimeout": 600` above. Switching from `stdio` to SSE or streamable HTTP does **not** remove the host-side per-call timeout. If the host cannot raise its timeout, call `execute_task` with `wait=false` and poll `get_task_status` instead.
+
 **② Copy skills** into your agent's skills directory:
 
 ```bash

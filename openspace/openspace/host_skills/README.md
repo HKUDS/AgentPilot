@@ -15,6 +15,9 @@ Run setup commands from `AgentPilot/openspace/`, with that version's dedicated v
 
 The endpoint is common; the **host config syntax is not**. nanobot uses `tools.mcpServers`, while openclaw uses `openclaw mcp set`.
 
+> [!WARNING]
+> `execute_task` can run for **5–10 minutes or longer**. Set your host's per-tool-call timeout to **at least 600 seconds (10 minutes)** — many hosts default to 120 s and will report a timeout while OpenSpace keeps running, leaving orphaned tasks. Changing the transport (`stdio`, `sse`, `streamable-http`) does **not** remove the host-side per-call timeout. If the host cannot raise its timeout, use `execute_task` with `wait=false` and poll `get_task_status`.
+
 **Pick your agent:**
 
 | Agent | Setup Guide |

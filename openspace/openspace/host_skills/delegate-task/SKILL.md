@@ -259,8 +259,8 @@ upload_skill(
 
 ## Notes
 
-- `execute_task` may take minutes — this is expected for multi-step tasks.
-- If `execute_task` times out, first check the host's MCP timeout settings. Changing from `stdio` to HTTP (`sse` or `streamable-http`) does not remove host-side per-call time limits.
+- `execute_task` may take minutes — this is expected for multi-step tasks. The host's MCP tool-call timeout must be **at least 600 seconds (10 minutes)**; many hosts default to 120 s, which reports a timeout while OpenSpace keeps running.
+- If `execute_task` times out, first check the host's MCP timeout settings. Changing from `stdio` to HTTP (`sse` or `streamable-http`) does not remove host-side per-call time limits. If the timeout cannot be raised, call with `wait=false` and poll `get_task_status`.
 - `upload_skill` requires a cloud API key; if it fails, the evolved skill is still saved locally.
 - `SKILL_NOT_TRUSTED`, `SKILL_TRUST_UNKNOWN`, and `SKILL_RECORD_PATH_MISMATCH` stop locally before cloud package browsing or upload.
 - After every OpenSpace call, **tell the user** what happened: task result, any evolved skills, and your upload decision.
