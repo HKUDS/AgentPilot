@@ -744,6 +744,120 @@ def _firecrawl_snippet(item: Mapping[str, Any]) -> str | None:
     return _bounded_snippet(description or fallback)
 
 
+class WebRouterSearchProvider(WebSearchProvider):
+    """WebRouter search (opt-in, needs the ``webrouter`` extra).
+
+    Works without a key. Search keys already in the environment are used only
+    when OPENSPACE_WEBROUTER_USE_KEYS is true, because those searches can be billed.
+    """
+
+    name = "webrouter"
+
+    def __init__(
+        self,
+        *,
+        use_environment: bool | None = None,
+        max_results: int = DEFAULT_MAX_RESULTS,
+    ) -> None:
+        if use_environment is None:
+            flag = os.getenv("OPENSPACE_WEBROUTER_USE_KEYS", "")
+            use_environment = flag.strip().lower() in {"1", "true", "yes", "on"}
+        self.use_environment = use_environment
+        self.max_results = max(1, max_results)
+
+    async def search(
+        self,
+        *,
+        query: str,
+        allowed_domains: Sequence[str] | None = None,
+        blocked_domains: Sequence[str] | None = None,
+        context: Any = None,
+        abort_event: asyncio.Event | None = None,
+    ) -> ProviderSearchResponse:
+        try:
+            from web_router import AsyncWebRouter
+        except ImportError as exc:
+            raise WebSearchProviderError(
+                'webrouter is not installed. Run: pip install "openspace[webrouter]"'
+            ) from exc
+
+        include = [_normalize_domain(d) for d in allowed_domains or ()]
+        exclude = [_normalize_domain(d) for d in blocked_domains or ()]
+        # One router per call: its HTTP clients belong to the running event loop.
+        async with AsyncWebRouter(use_environment=self.use_environment) as router:
+            search_task = asyncio.create_task(
+                router.search(
+                    query,
+                    max_results=self.max_results,
+                    include_domains=include or None,
+                    exclude_domains=exclude or None,
+                    timeout=SEARCH_TIMEOUT_SECONDS,
+                    data_apis=False,
+                )
+            )
+            try:
+                response = await _await_or_abort(search_task, abort_event)
+            except Exception as exc:
+                raise WebSearchProviderError(
+                    f"WebRouter search failed: {_webrouter_failure(exc)}"
+                ) from None
+        hits = tuple(
+            SearchHit(
+                title=item.title or url,
+                url=url,
+                snippet=_bounded_snippet(item.description),
+            )
+            for item in response.results
+            if (url := _web_result_url(item.url))
+        )
+        hits = filter_hits_by_domain(hits, allowed_domains, blocked_domains)
+        return ProviderSearchResponse(
+            results=(
+                SearchResult(
+                    tool_use_id="web_search_webrouter",
+                    content=hits[: self.max_results],
+                ),
+            ),
+            provider=self.name,
+        )
+
+
+def _webrouter_failure(exc: Exception) -> str:
+    """Describe a failed search by provider, kind and status only.
+
+    The original text can quote a provider's response, which may repeat an API key,
+    and OpenSpace logs this message.
+    """
+    failures = getattr(exc, "failures", None) or {
+        getattr(exc, "provider", "router"): exc
+    }
+    parts = []
+    for name, error in failures.items():
+        reason = getattr(error, "kind", None) or type(error).__name__
+        status = getattr(error, "status_code", None)
+        parts.append(f"{name}: {reason}" + (f" (HTTP {status})" if status else ""))
+    return "; ".join(parts)
+
+
+async def _await_or_abort(
+    task: asyncio.Task[Any], abort_event: asyncio.Event | None
+) -> Any:
+    """Await ``task``, cancelling it if the caller aborts or is cancelled."""
+    if abort_event is None:
+        return await task
+    abort_task = asyncio.create_task(abort_event.wait())
+    try:
+        await asyncio.wait({task, abort_task}, return_when=asyncio.FIRST_COMPLETED)
+        if not task.done():
+            raise asyncio.CancelledError("WebSearch aborted")
+        return await task
+    finally:
+        abort_task.cancel()
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
 class BraveSearchProvider(WebSearchProvider):
     name = "brave"
 
@@ -1061,6 +1175,8 @@ def _provider_from_name(name: str, *, max_results: int = DEFAULT_MAX_RESULTS) ->
         return TinyFishSearchProvider(max_results=max_results)
     if normalized == "firecrawl":
         return FirecrawlSearchProvider(max_results=max_results)
+    if normalized == "webrouter":
+        return WebRouterSearchProvider(max_results=max_results)
     if normalized in {"serpapi", "serp"}:
         return SerpAPISearchProvider(max_results=max_results)
     if normalized in {"duckduckgo", "ddg"}:
@@ -1242,6 +1358,7 @@ __all__ = [
     "KeenableSearchProvider",
     "TinyFishSearchProvider",
     "FirecrawlSearchProvider",
+    "WebRouterSearchProvider",
     "SerpAPISearchProvider",
     "DuckDuckGoHTMLSearchProvider",
     "WEB_SEARCH_TOOL_NAME",
