@@ -49,6 +49,7 @@ from .skill_utils import (
     get_frontmatter_field as _extract_frontmatter_field,
     set_frontmatter_field as _set_frontmatter_field,
     strip_markdown_fences as _strip_markdown_fences,
+    strip_reasoning_blocks as _strip_reasoning_blocks,
     truncate as _truncate,
     validate_skill_dir as _validate_skill_dir,
 )
@@ -154,7 +155,7 @@ def _extract_evolution_finalization(
     failure by itself because the agent may still be gathering information.
     """
 
-    stripped = _strip_markdown_fences(content)
+    stripped = _strip_markdown_fences(_strip_reasoning_blocks(content))
     matches = list(_EVOLUTION_FINALIZATION_BLOCK_RE.finditer(stripped))
     if not matches:
         return None, None, False

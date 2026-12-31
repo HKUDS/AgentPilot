@@ -231,6 +231,31 @@ def strip_frontmatter(content: str) -> str:
             return content[match.end():].strip()
     return content
 
+_REASONING_BLOCK_RE = re.compile(
+    r"<(think|thinking|reasoning|thought)(?:\s[^>]*)?>.*?</\1\s*>",
+    re.IGNORECASE | re.DOTALL,
+)
+_REASONING_OPEN_TAIL_RE = re.compile(
+    r"^<(think|thinking|reasoning|thought)(?:\s[^>]*)?>.*\Z",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def strip_reasoning_blocks(text: str) -> str:
+    """Remove model reasoning blocks (e.g. ``<think>...</think>``) from LLM output.
+
+    Reasoning models can emit their internal thinking before the actual skill
+    content. Those blocks must never be written into a skill file. An unmatched
+    opening tag means the rest of the response is reasoning and is dropped.
+    """
+    if not text:
+        return text
+    cleaned = _REASONING_BLOCK_RE.sub("", text).strip()
+    if _REASONING_OPEN_TAIL_RE.match(cleaned):
+        return ""
+    return cleaned
+
+
 def strip_markdown_fences(text: str) -> str:
     """Remove surrounding markdown code fences if present.
 

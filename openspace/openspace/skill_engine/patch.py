@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple, Union
 
 from .fuzzy_match import fuzzy_find_match
-from .skill_utils import normalize_frontmatter
+from .skill_utils import normalize_frontmatter, strip_reasoning_blocks, validate_skill_dir
 from openspace.utils.logging import Logger
 
 logger = Logger.get_logger(__name__)
@@ -75,6 +75,23 @@ def _remove_local_sidecars(skill_dir: Path) -> None:
             (skill_dir / filename).unlink(missing_ok=True)
         except OSError:
             logger.debug("sidecar cleanup skipped for %s", skill_dir / filename)
+
+
+def _restore_files(directory: Path, files: Dict[str, str]) -> None:
+    """Restore *directory* to a snapshot previously captured by ``_collect_files``."""
+    for path in list(directory.rglob("*")):
+        if not path.is_file() or path.name in _LOCAL_SIDECAR_FILENAMES:
+            continue
+        rel = str(path.relative_to(directory))
+        if rel not in files:
+            try:
+                path.unlink()
+            except OSError:
+                logger.debug("rollback cleanup skipped for %s", path)
+    for rel, text in files.items():
+        target = directory / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
 
 
 class PatchType(str, Enum):
@@ -172,6 +189,10 @@ def fix_skill(
     # Snapshot before edit
     old_files = _collect_files(skill_dir)
 
+    content = strip_reasoning_blocks(content)
+    if not content.strip():
+        return SkillEditResult(error="Empty skill edit content")
+
     # Resolve patch type
     if patch_type == PatchType.AUTO:
         patch_type = detect_patch_type(content)
@@ -191,6 +212,13 @@ def fix_skill(
         return SkillEditResult(error=f"Unexpected error: {e}")
 
     _normalize_skill_frontmatter(skill_dir)
+
+    validation_error = validate_skill_dir(skill_dir)
+    if validation_error:
+        _restore_files(skill_dir, old_files)
+        return SkillEditResult(
+            error=f"Invalid skill edit rolled back: {validation_error}"
+        )
 
     # Snapshot after edit
     new_files = _collect_files(skill_dir)
@@ -284,6 +312,9 @@ def derive_skill(
 
     first_source = sources[0]
     is_multi_parent = len(sources) > 1
+    content = strip_reasoning_blocks(content)
+    if not content.strip():
+        return SkillEditResult(error="Empty skill edit content")
 
     if is_multi_parent:
         # Multi-parent merge: create new directory, apply content (FULL or PATCH)
@@ -400,6 +431,10 @@ def create_skill(
     """
     if target_dir.exists():
         return SkillEditResult(error=f"Target already exists: {target_dir}")
+
+    content = strip_reasoning_blocks(content)
+    if not content.strip():
+        return SkillEditResult(error="Empty skill edit content")
 
     if patch_type == PatchType.AUTO:
         patch_type = detect_patch_type(content)
