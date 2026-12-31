@@ -56,6 +56,11 @@ FETCH_TIMEOUT_SECONDS = 60
 MAX_REDIRECTS = 10
 MAX_MARKDOWN_LENGTH = 100_000
 
+# Internal marks for table rows and cells (the ASCII record and unit separators).
+# Prose can't contain them: ``handle_data`` turns them into spaces.
+_ROW_MARK = "\x1e"
+_CELL_MARK = "\x1f"
+
 DESCRIPTION = """
 - Fetches content from a specified URL and processes it using an AI model
 - Takes a URL and a prompt as input
@@ -495,6 +500,9 @@ class _MarkdownHTMLParser(HTMLParser):
         self.href_stack: list[str | None] = []
         self.skip_depth = 0
         self.list_depth = 0
+        self.blocks: list[str] = []
+        self.pre_depth = 0
+        self.pre_parts: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attrs_dict = dict(attrs)
@@ -503,7 +511,9 @@ class _MarkdownHTMLParser(HTMLParser):
             return
         if self.skip_depth:
             return
-        if tag in {"p", "div", "section", "article", "header", "footer", "br"}:
+        if self.pre_depth:
+            self._handle_tag_in_pre(tag, 1)
+        elif tag in {"p", "div", "section", "article", "header", "footer", "br"}:
             self._newline()
         elif tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
             level = int(tag[1])
@@ -523,10 +533,13 @@ class _MarkdownHTMLParser(HTMLParser):
             self._newline()
             self.parts.append("  " * max(0, self.list_depth - 1) + "- ")
         elif tag == "pre":
-            self._newline()
-            self.parts.append("```\n")
+            self.pre_depth = 1
         elif tag == "code":
             self.parts.append("`")
+        elif tag == "tr":
+            self.parts.append(_ROW_MARK)
+        elif tag in {"td", "th"}:
+            self.parts.append(_CELL_MARK)
 
     def handle_endtag(self, tag: str) -> None:
         if tag in {"script", "style", "noscript"} and self.skip_depth:
@@ -534,7 +547,9 @@ class _MarkdownHTMLParser(HTMLParser):
             return
         if self.skip_depth:
             return
-        if tag in {"p", "div", "section", "article", "header", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "li"}:
+        if self.pre_depth:
+            self._handle_tag_in_pre(tag, -1)
+        elif tag in {"p", "div", "section", "article", "header", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "li"}:
             self._newline()
         elif tag in {"strong", "b"}:
             self.parts.append("**")
@@ -548,24 +563,65 @@ class _MarkdownHTMLParser(HTMLParser):
         elif tag in {"ul", "ol"}:
             self.list_depth = max(0, self.list_depth - 1)
             self._newline()
-        elif tag == "pre":
-            self.parts.append("\n```")
-            self._newline()
         elif tag == "code":
             self.parts.append("`")
+        elif tag in {"tr", "table"}:
+            self.parts.append(_ROW_MARK)
 
     def handle_data(self, data: str) -> None:
         if self.skip_depth:
             return
+        if self.pre_depth:
+            self.pre_parts.append(data)
+            return
         text = re.sub(r"\s+", " ", html.unescape(data))
-        if text.strip():
+        if not self.parts or self.parts[-1].endswith((" ", "\n")):
+            text = text.lstrip()
+        if text:
             self.parts.append(text)
 
     def markdown(self) -> str:
+        self._end_pre()
+        self._end_prose()
+        return "".join(self.blocks).strip()
+
+    def _handle_tag_in_pre(self, tag: str, depth_change: int) -> None:
+        """Inside ``<pre>`` only nesting and line breaks matter; other tags are styling."""
+        if tag == "pre":
+            self.pre_depth += depth_change
+            if self.pre_depth == 0:
+                self._end_pre()
+        elif tag == "br" and depth_change > 0:  # "<br/>" is reported as a start and an end tag
+            self.pre_parts.append("\n")
+        elif tag in {"p", "div", "li", "tr"} and self.pre_parts and not self.pre_parts[-1].endswith("\n"):
+            self.pre_parts.append("\n")
+
+    def _end_pre(self) -> None:
+        """Move the collected code to ``blocks``, where the prose clean-up can't change it."""
+        code = "".join(self.pre_parts).replace("\r\n", "\n").replace("\xa0", " ").strip("\n")
+        self.pre_depth = 0
+        self.pre_parts = []
+        if not code.strip():
+            self._newline()
+            return
+        if self.parts and self.parts[-1] == _CELL_MARK:
+            self.parts.pop()
+        self._newline()
+        self._end_prose()
+        longest_run = max(map(len, re.findall(r"`+", code)), default=0)
+        fence = "`" * max(3, longest_run + 1)
+        self.blocks.append(f"{fence}\n{code}\n{fence}\n")
+
+    def _end_prose(self) -> None:
         text = "".join(self.parts)
+        self.parts = []
+        # The first cell only starts the row; the others get a separator.
+        text = re.sub(rf"{_ROW_MARK}[ \n]*{_CELL_MARK}", _ROW_MARK, text)
+        text = re.sub(rf"[ \n]*{_CELL_MARK}[ \n]*", " | ", text)
+        text = re.sub(rf"[ \n]*{_ROW_MARK}[ \n{_ROW_MARK}]*", "\n", text)
         text = re.sub(r"[ \t]+\n", "\n", text)
         text = re.sub(r"\n{3,}", "\n\n", text)
-        return text.strip()
+        self.blocks.append(text)
 
     def _newline(self) -> None:
         if self.parts and not self.parts[-1].endswith("\n"):
