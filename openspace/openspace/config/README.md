@@ -41,6 +41,20 @@ Without a dedicated key, configuration fails before making a request.
 Generic `OPENSPACE_LLM_*` overrides do not apply to these models.
 Setting the key alone leaves the default model and skill embeddings unchanged.
 
+To use [Voight](https://voight.xyz) for chat, put `voight/` before a
+[model ID](https://gateway.voight.xyz/v1/models) and set its dedicated key,
+created at [dashboard.voight.xyz/keys](https://dashboard.voight.xyz/keys).
+
+```bash
+VOIGHT_API_KEY=vk_xxx
+OPENSPACE_MODEL=voight/qwen/qwen3.8-27b
+```
+
+These requests go to `https://gateway.voight.xyz/v1` and follow the same key
+rules as TrustedRouter: the environment first, then nanobot's
+`providers.voight.apiKey`, then OpenClaw's `VOIGHT_API_KEY`. Voight serves chat
+models only, so skill embeddings keep their own provider.
+
 ## 2. Environment Variables
 
 Set via `.env`, MCP config `env` block, or system environment.
@@ -55,6 +69,7 @@ ignore local `.env` files; it cannot be enabled from `.env` itself.
 | `OPENSPACE_LLM_API_KEY` | LLM API key (Tier 1 override) | — |
 | `OPENSPACE_LLM_API_BASE` | LLM API base URL | — |
 | `TRUSTEDROUTER_API_KEY` | Dedicated API key for `trustedrouter/*` chat models | — |
+| `VOIGHT_API_KEY` | Dedicated API key for `voight/*` chat models | — |
 | `OLLAMA_API_BASE` | Local Ollama endpoint for `ollama/*` models | `http://127.0.0.1:11434` |
 | `OLLAMA_API_KEY` | Placeholder key for Ollama-compatible clients | `ollama` |
 | `OPENSPACE_LLM_EXTRA_HEADERS` | Extra LLM headers (JSON) | — |
