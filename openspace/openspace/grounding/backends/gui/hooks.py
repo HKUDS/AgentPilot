@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from openspace.config import get_config
 from openspace.grounding.core.types import ToolResult
+from openspace.host_detection.nanobot import without_openai_env
 from openspace.services.conversation.content_blocks import (
     content_has_multimodal_block,
     extract_text_from_content,
@@ -246,7 +247,7 @@ class VisualAnalysisHook:
                     model=visual_model,
                     messages=[{"role": "user", "content": content}],
                     timeout=timeout,
-                    **llm_extra,
+                    **without_openai_env(llm_extra),
                 ),
                 timeout=timeout + 5,
             )
