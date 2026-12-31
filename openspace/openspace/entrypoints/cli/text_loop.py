@@ -123,6 +123,10 @@ async def interactive_mode(openspace: OpenSpace, ui_manager: UIManager):
         except KeyboardInterrupt:
             print("\n\nInterrupt signal detected, exiting...")
             break
+        except EOFError:
+            # stdin reached EOF (e.g. no TTY under a service manager):
+            # leave the loop instead of spinning on every prompt (#87).
+            break
         except Exception as e:
             logger.error(f"Error: {e}", exc_info=True)
             print(f"\nError: {e}")

@@ -363,6 +363,12 @@ def _should_use_tui(args) -> bool:
     return bool(args.tui or args.resume or args.doctor) and not args.query
 
 
+def _interactive_stdin_available() -> bool:
+    """True when the text input loop can read prompts from an interactive stdin."""
+    isatty = getattr(sys.stdin, "isatty", None)
+    return bool(isatty and isatty())
+
+
 def _resolve_use_tui(args) -> bool:
     if not _should_use_tui(args):
         return False
@@ -430,6 +436,18 @@ async def main():
     if not use_tui and startup_console_log_handlers:
         _restore_console_logs(startup_console_log_handlers)
         startup_console_log_handlers = []
+
+    if not args.query and not use_tui and not _interactive_stdin_available():
+        # Fail fast when the text input loop has no interactive stdin
+        # (e.g. spawned by a service manager without a TTY) instead of
+        # initializing OpenSpace and then spinning on EOFError (#87).
+        print(
+            "\nError: interactive mode needs a terminal (TTY) on stdin, "
+            "but none was found.\n"
+            "Use --query for non-interactive execution.",
+            file=sys.stderr,
+        )
+        return 2
 
     ui = None
     ui_integration = None
