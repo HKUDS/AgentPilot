@@ -341,7 +341,9 @@ character budget and excludes controls and both scored splits. No dimensions,
 predictions or verdicts accompany these inputs. They cannot earn policy credit.
 
 With `continue_program_rsi`, the proposer can name public trials to
-investigate in the next batch. After a verified revision the host can point
+investigate in the next batch. The worker already has the development cases.
+References to those cases are redundant and add no evidence. Unknown IDs
+still invalidate the request. After a verified revision the host can point
 to changed development cases. The worker receives a passage from the goal
 and public inputs or development IDs in `research_focus`. The host filters
 out protected inputs and withholds trial predictions and private comparisons.

@@ -1153,6 +1153,15 @@ def transform_cases(
                         options[key][encoded] = None
         variants = _distinct_variants(options)
         if not variants and issues:
+            missing = [key for key in options if not options[key]]
+            if role == "development-repair" and missing:
+                # Only these public examples can receive case-specific feedback.
+                raise ValueError(
+                    f"No distinct legal inputs for {', '.join(missing)}. Check the user's "
+                    "input guarantees first. A dimension name can describe a forbidden "
+                    "feature. Remove that feature everywhere, even when the example "
+                    "contains it. Preserve the closest legal behavior. Check every element."
+                )
             raise ValueError(
                 "Some cases lack distinct legal inputs. Stay within the original format. "
                 "Try both directions near a boundary or vary another field with case['seed']."

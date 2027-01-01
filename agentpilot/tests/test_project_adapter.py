@@ -988,7 +988,19 @@ class ProjectTests(unittest.TestCase):
         client = Mock()
         client.complete.side_effect = [
             receipt({"source": "variant(case)"}),
-            receipt({"source": "def variant(case): data = case['input']; data['n'] = 1; return data"}),
+            receipt({"source": """
+def variant(case):
+    data = case['input']
+    if data['n'] == 0:
+        data['n'] = 1
+    return data
+"""}),
+            receipt({"source": """
+def variant(case):
+    data = case['input']
+    data['n'] = abs(data['n'])
+    return data
+"""}),
         ]
         repaired = author._repair_inputs(
             client, "model", self.root, "image", goal, spec, cases, [{"answer": 42}] * 3
@@ -997,7 +1009,10 @@ class ProjectTests(unittest.TestCase):
             ["zero", {"n": 1, "label": "123"}], cases[1], ["negative", {"n": 1, "label": "null"}],
         ])
         self.assertEqual(cases[0][1]["n"], 0)
-        self.assertEqual(client.complete.call_count, 2)
+        self.assertEqual(client.complete.call_count, 3)
+        feedback = json.loads(client.complete.call_args.args[0].prompt)["preparation_error"]
+        self.assertIn("case_2", feedback)
+        self.assertNotIn("case_0", feedback)
         for call in client.complete.call_args_list:
             self.assertNotIn("unrelated", call.args[0].prompt)
             self.assertNotIn("42", call.args[0].prompt)

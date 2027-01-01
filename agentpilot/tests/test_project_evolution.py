@@ -16,7 +16,7 @@ from agentpilot.project.alternatives import (
 )
 from agentpilot.project.calibration import Calibration, Rejected, Revision, inputs
 from agentpilot.project.evidence import Census
-from agentpilot.project.models import DispatchError
+from agentpilot.project.models import DispatchError, InvalidResponse
 from agentpilot.project.prepare import digest, prepare
 from agentpilot.project.properties import grounded_requirement, reconstruct, refutes
 from agentpilot.project.proposals import (
@@ -153,7 +153,7 @@ class EvolutionTests(unittest.TestCase):
             evolution.resolve_mode("auto", {"evaluation_origin": "generated"}), "both"
         )
         self.client.complete.return_value = plan("repair_evaluator")
-        with self.assertRaisesRegex(ValueError, "invalid action"):
+        with self.assertRaisesRegex(InvalidResponse, "invalid structured response"):
             propose(
                 self.client,
                 "model",
@@ -165,6 +165,8 @@ class EvolutionTests(unittest.TestCase):
                 development={},
                 history=[],
             )
+        action = self.client.complete.call_args.args[0].response_schema["properties"]["next_action"]
+        self.assertEqual(set(action["enum"]), {"continue_program_rsi", "add_tasks"})
 
     def test_fixed_has_no_outer_calls_or_writes_to_source(self):
         config = self.seed()
@@ -775,6 +777,12 @@ class EvolutionTests(unittest.TestCase):
         ]
         self.assertNotIn("finish", first)
         self.assertIn("finish", later)
+        for call in self.client.complete.call_args_list:
+            request = call.args[0]
+            self.assertEqual(
+                list(request.response_schema["properties"]["next_action"]["enum"]),
+                json.loads(request.prompt)["allowed_actions"],
+            )
 
     def test_fenced_independent_source_and_copied_public_pair(self):
         ctx = self.context(WEAK)
@@ -2009,13 +2017,17 @@ class EvolutionTests(unittest.TestCase):
         ):
             self.assertEqual(request(action, key), request(action, json.dumps([key])))
         self.assertEqual(self.client.complete.call_count, 8)
+        self.assertEqual(request("continue_program_rsi", "case-000").focus, ())
+        mixed = request("continue_program_rsi", '["case-000","trial_0","case-000"]')
+        self.assertEqual(mixed.focus, ((trial["prediction"]["dimension"], ["A", "a"]),))
+        self.assertEqual(mixed.trust, "use")
         for action, value in (
-            ("continue_program_rsi", "case-000"), ("finish", "trial_0"),
+            ("continue_program_rsi", '["trial_0","case-999"]'), ("finish", "trial_0"),
             ("continue_program_rsi", "trial_0 trial_1"),
         ):
             with self.assertRaises(ValueError):
                 request(action, value)
-        self.assertEqual(self.client.complete.call_count, 11)
+        self.assertEqual(self.client.complete.call_count, 13)
 
     def test_malformed_probe_recovery_can_only_select_public_ids(self):
         ctx = self.context(GOOD, MIXED)
@@ -2900,7 +2912,7 @@ class EvolutionTests(unittest.TestCase):
         }}
         with patch.object(evolution, "reconcile"), patch.object(Calibration, "simulate"):
             self.client.complete.side_effect = [
-                plan("continue_program_rsi", *[f"trial_{i}" for i in range(4)]),
+                plan("continue_program_rsi", "case-000", *[f"trial_{i}" for i in range(4)]),
             ]
             dec, revision = evolution._review(
                 project, PROGRAM, self.client, "model", "both", self.root, [], False, set(), {},
@@ -2908,6 +2920,7 @@ class EvolutionTests(unittest.TestCase):
         self.assertIsNone(revision)
         self.assertEqual(dec["focus"], {"unscored_inputs": [["new", "New"]]})
         self.assertEqual(dec["status"], "continue")
+        self.assertEqual(dec["trust"], "use")
 
     def test_duplicate_public_trials_are_not_counted_as_additional_evidence(self):
         ctx = self.context()
