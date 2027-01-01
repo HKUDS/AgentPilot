@@ -97,9 +97,8 @@ The agent assesses readiness from the actual configuration and evaluation result
 
 ## Goal-only execution
 
-For a local workspace with early clarification, a runnable preview and background
-improvement, see [Build a tool from a wish](wish.md). The same workflow is
-available from the terminal through `agentpilot wish`.
+Use [agentpilot wish](wish.md) to start from a description, resolve missing
+requirements and run program and evaluation improvement from the terminal.
 
 For a deterministic Python 3.12 standard-library function with exact JSON output,
 the current host can write the [task adapter and starting program](../src/agentpilot/host/skills/agentpilot/references/adapters.md)

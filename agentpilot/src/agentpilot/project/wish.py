@@ -183,7 +183,7 @@ def _preview_input(client, model, folder, state, sample):
 
 
 class Wish:
-    """The newest revision owns the UI. Older work can never overwrite it."""
+    """Older work can never overwrite the latest request."""
 
     def __init__(self, root):
         self.root = Path(root).resolve()
@@ -214,7 +214,7 @@ class Wish:
 
     def _create_revision(self, state):
         folder = self._folder(state["revision"])
-        # Exclusive creation also protects against conflicting browser submissions.
+        # Exclusive creation also protects against concurrent revisions.
         folder.mkdir()
         save(folder / "state.json", state)
         return state
@@ -222,7 +222,7 @@ class Wish:
     def change(self, revision, *, answer=None, delegate=False, instruction=None, example=None):
         state = self.state()
         if revision != state["revision"]:
-            raise ValueError("This version has changed. Refresh before responding.")
+            raise ValueError("This version has changed. Check the latest revision before responding.")
         if type(delegate) is not bool or sum(x is not None for x in (answer, instruction, example)) + delegate != 1:
             raise ValueError("Supply one answer, delegation, change or example")
         if answer is not None or delegate:
@@ -285,7 +285,7 @@ class Wish:
         if revision != state["revision"]:
             return state
         folder = self._folder(revision)
-        # Never silently replay a possibly billed request on refresh/restart.
+        # Never silently replay a possibly billed request after a restart.
         (folder / "started").touch(exist_ok=False)
 
         def update(phase, **changes):
@@ -344,7 +344,7 @@ class Wish:
         update("building")
         sample, boundary, user_words = _preview_input(client, model, folder, state, plan["sample"])
         contract = plan["interface"] + f"\nPreview input type: {json_type(sample)}."
-        # The UI summary can contain an unsupported assumption. Keep it out of
+        # The generated summary can contain an unsupported assumption. Keep it out of
         # both implementation and evaluation. Only share the calling convention.
         goal += ("\nUse the proposed interface only for details left open by the user. "
                  "Preserve all explicit user requirements.\n" + contract)

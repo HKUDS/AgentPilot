@@ -3,10 +3,8 @@
 import io
 import json
 import tempfile
-import threading
 import unittest
 from contextlib import redirect_stdout
-from http.client import HTTPConnection
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,7 +13,6 @@ from agentpilot.project import checks
 from agentpilot.project.author import ClarificationNeeded
 from agentpilot.project.prepare import digest
 from agentpilot.project.wish import Wish
-from agentpilot.webui.studio import serve
 from test_project_adapter import GOAL, PROGRAM, receipt, run_fixture
 
 PLAN = dict(
@@ -165,38 +162,3 @@ class WishTests(unittest.TestCase):
             self.assertEqual(main(["wish", "--output", str(self.wish.root), "--status"]), 0)
         self.assertEqual(json.loads(output.getvalue()), self.wish.state())
         self.client.complete.assert_not_called()
-
-    def test_private_studio_accepts_only_its_own_link_and_model(self):
-        root = self.wish.root.parent
-        self.wish.create(GOAL, "different")
-        self.client.complete.return_value = receipt(dict(PLAN, decision="clarify", question="Case?"))
-        with serve(root, "model") as server:
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            token = server.url.split("#")[1]
-
-            def post(path, data, **extra):
-                conn = HTTPConnection("127.0.0.1", server.server_port, timeout=4)
-                headers = {"Content-Type": "application/json", "X-Studio": token, **extra}
-                try:
-                    conn.request("POST", "/api/" + path, json.dumps(data), headers)
-                    response = conn.getresponse()
-                    return response.status, json.loads(response.read())
-                finally:
-                    conn.close()
-
-            try:
-                self.assertEqual(post("list", {}, **{"X-Studio": "invalid"})[0], 403)
-                self.assertEqual(post("list", {}, Origin="https://other.invalid")[0], 403)
-                self.assertEqual(post("list", {}, Host="other.invalid")[0], 403)
-                self.assertEqual(post("list", {})[1]["items"], [])
-                self.assertEqual(post("state", {"id": "example"})[0], 400)
-                self.assertEqual(post("state", {"id": ".."})[0], 400)
-                status, created = post("new", {"goal": GOAL})
-                self.assertEqual(status, 200)
-                self.assertEqual(post("state", created)[1]["goal"], GOAL)
-                self.assertEqual(post("list", {})[1]["items"][0]["id"], created["id"])
-            finally:
-                server.shutdown()
-                thread.join()
-        self.assertEqual(Wish(root / created["id"]).state()["phase"], "waiting")

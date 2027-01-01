@@ -174,7 +174,6 @@ def _parser() -> argparse.ArgumentParser:
         ("doctor", "check the local installation without model calls"),
         ("project", "inspect existing project test commands without running them"),
         ("wish", "create a tool from a wish or continue an existing wish"),
-        ("studio", "open the local interactive wish workspace"),
     ):
         subcommands.add_parser(name, help=help_text)
 
@@ -444,7 +443,7 @@ def _verify_embedding_accounting(
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    if args and args[0] in {"setup", "doctor", "project", "wish", "studio"}:
+    if args and args[0] in {"setup", "doctor", "project", "wish"}:
         from agentpilot.host.cli import main as host_main
 
         return host_main(args)

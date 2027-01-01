@@ -33,13 +33,9 @@ def parser() -> argparse.ArgumentParser:
     action.add_argument("--status", action="store_true", help="show the wish without calling a model")
     wish.add_argument("--program", type=Path, help="optional initial solve(data) file sent to the model")
     wish.add_argument("--examples", type=Path, help="JSON array of required [input, output] pairs")
-    studio = commands.add_parser("studio", help="serve a private interactive workspace on loopback")
-    studio.add_argument("--root", type=Path, default=Path("runs/wishes"))
-    studio.add_argument("--port", type=int, default=0, help="loopback port (default: choose a free port)")
-    for cmd in (wish, studio):
-        cmd.add_argument("--model", required=cmd is studio, help="local:<served-name> or paid OpenRouter model")
-        cmd.add_argument("--batches", type=int, help="maximum RSI batches per revision (default 2)")
-        cmd.add_argument("--env-file", type=Path)
+    wish.add_argument("--model", help="local:<served-name> or paid OpenRouter model")
+    wish.add_argument("--batches", type=int, help="maximum RSI batches per revision (default 2)")
+    wish.add_argument("--env-file", type=Path)
     project = commands.add_parser("project", help="inspect project tests or prepare a task adapter")
     actions = project.add_subparsers(dest="action", required=True)
     inspect = actions.add_parser("inspect", help="suggest existing test commands from project files")
@@ -119,15 +115,11 @@ def main(argv: list[str] | None = None) -> int:
                 "model_probe_performed": False, "worker_probe_performed": False,
                 "note": "The skill guides the current agent. Formal runs require their own valid configuration, environment adapter, worker and model providers; these have not been checked.",
             }
-        elif arguments.command in ("wish", "studio"):
+        elif arguments.command == "wish":
             from agentpilot.app.cli import _load_env_file, _write_runtime_error
 
             if arguments.env_file is not None:
                 _load_env_file(arguments.env_file)
-            if arguments.command == "studio":
-                from agentpilot.webui.studio import launch
-
-                return launch(arguments)
             try:
                 payload = _wish(arguments)
             except Exception as exc:
