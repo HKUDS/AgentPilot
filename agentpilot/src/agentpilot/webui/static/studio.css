@@ -1,0 +1,82 @@
+:root{font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#17213d;background:#f8f9fc;--muted:#64708a;--blue:#2d51d9;--rule:#e1e6f1}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;display:grid;grid-template-columns:238px minmax(0,1fr);min-height:100vh}
+aside{padding:26px 18px 22px;background:#fff;border-right:1px solid var(--rule);display:flex;flex-direction:column;gap:31px;position:sticky;top:0;height:100vh}
+.brand,.model,.bar,header,.actions,nav button,#ideas,#status{display:flex;align-items:center;gap:10px}
+.brand{font-size:22px;font-weight:750;letter-spacing:-.9px;padding:0 8px}
+button,select,textarea,input{font:inherit;border:1px solid var(--rule);border-radius:10px;color:inherit;background:#fff;max-width:100%}
+button,select{cursor:pointer;font-size:14px;font-weight:550;padding:8px 14px;transition:background .15s}
+button:hover,select:hover{background:#f3f6ff;border-color:#bccaf5}
+button:disabled{cursor:progress;opacity:.6}
+:focus-visible{outline:3px solid #adc3ff;outline-offset:2px}
+button.primary{background:var(--blue);color:white;border-color:transparent;padding:9px 18px}
+button.primary:hover{background:#1a3bbd}
+button span{margin-left:8px;font-size:17px;line-height:1}
+#new{background:#edf1ff;color:#2549c0;border-color:transparent;text-align:left;padding:10px 6px}
+#new:hover{background:#e0e8ff}
+#new span{margin-right:5px}
+nav{min-height:0;overflow:auto}
+h3{font-size:12px;color:var(--muted);font-weight:500;letter-spacing:.06em;margin:0 12px 10px}
+nav button{border:0;color:#46506b;background:transparent;text-align:left;width:100%;padding:10px 12px;margin-bottom:3px}
+nav button.active{color:#2344ba;background:#f2f5ff}
+nav span,#model,#crumb{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+nav span{font-size:14px;margin:0;line-height:1.7}
+.dot{display:inline-block;flex:none;height:7px;width:7px;background:#8798ba;border-radius:50%}
+.dot.busy,.pulse{background:#426afa;animation:breathe 1.6s ease-in-out infinite}
+.dot.waiting{background:#e4982f}
+.dot.done{background:#1b9d79}
+.dot.failed,.dot.unsupported{background:#b9775c}
+@keyframes breathe{50%{box-shadow:0 0 0 5px #496bf625}}
+.model{font-size:12px;color:var(--muted);margin-top:auto;border-top:1px solid var(--rule);padding:18px 8px 0}
+main{min-width:0}
+header,.bar{justify-content:space-between}
+header{height:80px;padding:0 4.5%;font-size:14px;font-weight:500;color:var(--muted)}
+#welcome{width:min(740px,89%);margin:clamp(26px,11vh,170px) auto 55px;text-align:center}
+.orbit{width:126px}
+h1,h2,p{margin:0;overflow-wrap:anywhere}
+h1{font-size:clamp(26px,3vw,38px);line-height:1.35;letter-spacing:-.03em;font-weight:680;margin:12px 0}
+h2{font-size:16px}
+p{color:var(--muted);white-space:pre-wrap}
+small{font-size:13px;color:var(--muted)}
+.panel,#create{background:#fff;border-radius:20px;box-shadow:0 3px 8px #2b427205;border:1px solid var(--rule);padding:25px;min-width:0}
+#create{padding:20px 22px;margin-top:34px;text-align:left;box-shadow:0 15px 45px #2638680b,0 2px 6px #26386806}
+#create:focus-within{border-color:#7291f9;box-shadow:0 0 0 4px #4163fd0d}
+textarea,input{width:100%;padding:12px;resize:vertical;font-size:15px;line-height:1.65}
+#goal{border:0;outline:0;font-size:17px;padding:0;min-height:90px}
+#ideas{justify-content:center;flex-wrap:wrap;margin:20px 0 34px}
+#ideas button{color:#475673;background:transparent;border-radius:20px;font-weight:400;padding:6px 17px}
+#ideas button:hover{background:white;color:var(--blue)}
+#work{max-width:1180px;padding:12px 4.5% 52px;margin:auto}
+#work h1{font-size:29px}
+#summary{max-width:780px}
+.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(260px,1fr);align-items:start;gap:22px;margin-top:24px}
+.layout>div{min-width:0}
+#progress{text-align:center;padding:42px 24px}
+.pulse{width:12px;height:12px;border-radius:50%;margin:0 auto 18px}
+#progress p,#dialogue p,#clarify p{margin-top:10px;font-size:14px}
+#clarify{margin-top:22px;border-color:#c0cefa}
+#delegate{order:-1}
+#clarify textarea,#feedback textarea{margin:14px 0 8px}
+#verdict{margin:14px 0 22px;font-size:13px}
+label{display:block;font-weight:550;font-size:14px;margin:12px 0 6px;overflow-wrap:anywhere}
+.actions{justify-content:flex-end;margin-top:14px}
+.output{border-top:1px solid var(--rule);margin-top:24px;padding-top:20px}
+.link{border:none;font-weight:500;color:var(--blue);padding:5px;background:transparent}
+pre{font:inherit;margin:10px 0;white-space:pre-wrap;word-break:break-word;background:#f4f7fc;border-radius:12px;padding:16px;max-height:42vh;overflow:auto}
+details{font-size:13px;color:var(--muted);margin-top:14px}
+summary{cursor:pointer}
+details small{display:block;margin:6px 0 12px}
+#feedback{border-top:1px solid var(--rule);padding-top:20px;margin-top:20px}
+.tabs{display:flex;background:#f1f4fa;border-radius:10px;padding:3px}
+.tabs button{width:50%;border:none;background:transparent;color:var(--muted);padding:6px}
+.tabs button[aria-pressed=true]{background:white;color:var(--blue);box-shadow:0 2px 4px #29429013}
+#send{width:100%}
+#status{flex:none}
+#error{margin:0 4.5%;padding:13px 18px;border-radius:12px;background:#fff3ea;color:#954126;overflow-wrap:anywhere}
+#dialogue #explanation,#history p{color:#25385a;font-size:14px}
+#history{max-height:34vh;overflow:auto}
+#history p{border-left:2px solid #bbc9ff;padding-left:12px}
+@media(max-width:940px){body{grid-template-columns:182px minmax(0,1fr)}aside{padding:20px 12px}.brand{font-size:18px}.layout{grid-template-columns:1fr}.panel{padding:20px}#welcome{margin-top:8vh}}
+@media(max-width:670px){body{display:block}aside{position:static;height:auto;padding:14px 16px;gap:12px;display:grid;grid-template-columns:1fr auto;align-items:center;border-bottom:1px solid var(--rule)}.brand{padding:0}.model,h3{display:none}nav{grid-column:1/-1}nav:has(#items:empty){display:none}nav button{width:auto;flex:none;margin:0;padding:6px 9px}nav span{max-width:154px}#items{display:flex}#new{padding:6px 13px 6px 4px}header{height:52px}#welcome{margin:5vh auto}.orbit{width:102px}#create{padding:16px;margin-top:24px}#create small{font-size:11px;max-width:52%}.primary{white-space:nowrap}#work{padding-top:0}#work h1{font-size:24px}#ideas{gap:7px}#ideas button{padding:5px 10px}#artifact select{max-width:49%}.link{font-size:13px}textarea,input{font-size:16px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}

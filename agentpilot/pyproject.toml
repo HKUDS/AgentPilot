@@ -50,6 +50,7 @@ agentpilot = [
     "host/skills/*/references/*.md",
     "policy/proposer/skills/*/SKILL.md",
     "webui/static/*.html",
+    "webui/static/*.css",
     "webui/static/*.js",
     "webui/static/fonts/*.ttf",
     "webui/static/fonts/*.txt",

@@ -71,19 +71,17 @@ Ensure changes survive to the observable output. Construct several different
 ways to reach a decision. Check that changing the seed changes relationships
 and outcomes, including which rule decides. Stay within the user's domain.""",
 }
-DUPLICATE_PILOT = """The pilot did not establish distinct coverage. Choose a
-different failure mechanism. Shuffling elements may leave behavior unchanged.
-Reordering draws, changing the seed, renaming variables or sampling each
-field separately cannot establish different coverage.
+DUPLICATE_PILOT = """Your samples reproduced an existing workload. Target a
+different failure mechanism. Changing the seed, shuffling or adjusting the
+bounds of the same random draws will repeat the problem.
 
-Choose a plausible wrong procedure. Construct a small legal situation that
-would make it disagree with the user's rule. Derive the decisive relationship
-between parts of the input. In generate(seed), build that relationship FIRST.
-Use a shared value or a deliberate structure to construct the related parts
-together. Randomize its context and sometimes move just across the decision
-boundary. Ensure that the interaction remains visible in the result. Vary
-which branch will be exercised, while preserving every input constraint.
-Return fresh code only, without solving or labeling anything."""
+Start generate(seed) by choosing an extreme, boundary or unusual interaction
+that ordinary random data would rarely hit. FORCE that condition in the
+returned input. For a single quantity, vary the distance from a valid edge.
+For related fields, construct a tie or a dependency using a shared value.
+Randomize the surroundings and vary which condition is forced. Check that
+the condition survives to the observable result. Do not sample every field
+independently. Preserve the input constraints. Return only the generator."""
 
 CONTRAST = """
 Two anonymous implementations differ on the supplied public inputs. Neither
@@ -138,7 +136,11 @@ No examples, I/O, markdown or tests.
 
 RESTART_ORACLE = (
     "The executable failed a control or interface check. Start over from the "
-    "original request and the unlabeled inputs. For each required result, "
+    "original request and the unlabeled inputs. Prefer the shortest direct "
+    "calculation. The host checks the input domain separately. Unless validation "
+    "is part of the requested behavior, omit defensive validation, exception "
+    "handlers and fallback answers. Do not infer extra restrictions from how "
+    "examples are formatted. For each required result, "
     "identify all the facts it depends on. Choose a calculation order in "
     "which those facts are available before you use them. Check each "
     "assumption against the user's words. Verify the return format separately."
@@ -535,7 +537,9 @@ def confirm(client, model, folder, project, original, candidate, exposed):
 
     try:
         result["reason"] = "invalid_input_check"
-        spec = interface_spec(client, model, folder, suite.goal)
+        spec = interface_spec(
+            client, model, folder, suite.goal, image=image, local_probes=public,
+        )
         result["reason"] = "invalid_challenges"
         groups, invalid, supplemented, pilots, diagnostics, origins = _workloads(
             project, Random(plan["seed"]), spec, exposed, draft, supplement, review_outputs,

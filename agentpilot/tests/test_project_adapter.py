@@ -170,6 +170,31 @@ class ProjectTests(unittest.TestCase):
         self.assertIn("private", suite.tasks[1].validation)
         self.assertNotIn("private", str(suite.development))
 
+    def test_user_examples_constrain_reference_and_are_excluded_from_both_splits(self):
+        args = self.inputs()
+        args["adapter"] = None
+        example = [["ana", "ana"], 1]
+        extra = BASE.replace('["empty", []]', '["empty", []], ["user", ["ana", "ana"]]')
+        adapter = {"source": extra, "contract": CONTRACT, "blocked": "none"}
+        model = self.client.return_value
+        model.complete.side_effect = [
+            receipt({"shape": "integer result"}),
+            receipt({**adapter, "source": extra.replace("len(set(data))", "len(data)")}),
+            receipt(adapter),
+            receipt(COMPATIBLE),
+            receipt({"correct_0": "1", "wrong_0": "2", "correct_1": "0", "wrong_1": "1"}),
+            receipt(CONSISTENT),
+            receipt({"case_0": '["ana", "ana"]', "case_1": '["fresh"]'}),
+            receipt({"case_0": '["b", "b"]'}),
+        ]
+        report = prepare(**args, generate_missing=True, examples=[example])
+        self.assertIn("User example", model.complete.call_args_list[2].args[0].prompt)
+        prepared = Project.read(report["config"])
+        self.assertEqual(report["pairs"], 2)
+        self.assertIn([*example, None], prepared.snapshot["controls"])
+        self.assertNotIn("ana", str(prepared.suite.tasks))
+        self.assertIn("fresh", str(prepared.suite.tasks))
+
     def test_generated_examples_count_repeated_inputs_once_before_pairing(self):
         rows = [["first", {"a": 1, "b": 2}], ["alias", {"b": 2, "a": 1}], ["other", []]]
         self.assertEqual(author._development(rows), [rows[0], rows[2]])
@@ -998,6 +1023,7 @@ class ProjectTests(unittest.TestCase):
         for call in client.complete.call_args_list[3:]:
             payload = json.loads(call.args[0].prompt)
             self.assertEqual(list(payload["development"]), ["case_0"])
+            self.assertEqual(payload["public_inputs"], [["x", "x"], ["a", "b"]])
             self.assertNotIn("hidden", str(payload))
             self.assertNotIn("reference", str(payload))
 

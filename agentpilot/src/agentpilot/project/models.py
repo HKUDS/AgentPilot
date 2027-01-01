@@ -128,7 +128,7 @@ def save(path: Path, value):
     tmp.replace(path)
 
 
-def ask(client, model, path, instruction, data, fields, *, choices=None):
+def ask(client, model, path, instruction, data, fields, *, choices=None, max_output_tokens=8192):
     """Keep actual receipts. Never re-dispatch an interrupted or changed request."""
     properties = {key: {"type": "string"} for key in fields}
     for key, options in (choices or {}).items():
@@ -139,7 +139,7 @@ def ask(client, model, path, instruction, data, fields, *, choices=None):
         prompt=canonical_json(data),
         disable_reasoning=True,
         temperature=0.2,
-        max_output_tokens=8192,
+        max_output_tokens=max_output_tokens,
         response_schema={
             "type": "object",
             "properties": properties,

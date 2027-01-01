@@ -627,6 +627,21 @@ class ConfirmationTests(unittest.TestCase):
         self.assertIsNone(good)
         self.assertIn("words", bad)
 
+    def test_confirmation_repairs_a_solver_disguised_as_an_input_check(self):
+        solver = {"preconditions": "words", "input_check": "def violation(x): return len(x)"}
+        self.client.complete.side_effect = [
+            receipt({**COMPATIBLE, "preconditions": "words"}), receipt(solver),
+            receipt({"preconditions": "", "input_check": COMPATIBLE["input_check"]}),
+            receipt({"source": "def generate(seed): return ['u'+str(seed)] * 2"}),
+            receipt({"source": "def generate(seed): return ['v'+str(seed)] * 3"}),
+            receipt({"source": REFERENCE}),
+        ]
+        result = confirmation.confirm(
+            self.client, "model", self.root / "repair-verdict", self.project, PROGRAM, GOOD, set()
+        )
+        self.assertEqual(result["outcome"], "confirmed")
+        self.assertEqual(json.loads(self.client.complete.call_args_list[2].args[0].prompt), {"goal": GOAL})
+
     def test_repeated_dead_checker_cannot_supply_out_of_domain_gains(self):
         self.client.complete.side_effect = [
             receipt({**COMPATIBLE, "preconditions": "words"}),

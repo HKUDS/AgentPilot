@@ -577,7 +577,7 @@ def _rescore_revision(project, revision, archive, best, candidate):
 
 def evolve(
     *, config, output, batches, rounds=1, reviews=2, mode="auto", outer_model=None,
-    confirmation_model=None,
+    confirmation_model=None, on_progress=None,
 ):
     if any(type(n) is not int or n < 1 for n in (batches, rounds, reviews)):
         raise ValueError("batches, rounds and reviews must be positive integers")
@@ -629,6 +629,8 @@ def evolve(
     selection = Selection(fixed=mode == "fixed")
 
     def checkpoint(status):
+        if on_progress is not None:
+            on_progress(len(report["batches"]))
         published = best if selection.fixed else report["initial"]
         # Only a completed earlier batch can supply a challenger when the
         # final batch never planned an action or failed to update memory.

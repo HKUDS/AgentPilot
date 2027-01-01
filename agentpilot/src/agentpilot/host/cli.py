@@ -22,6 +22,24 @@ def parser() -> argparse.ArgumentParser:
     setup.add_argument("--skill-dir", type=Path, help="explicit host skills directory")
     setup.add_argument("--export-dir", type=Path, help="export WorkBuddy skill ZIPs for import on this machine")
     commands.add_parser("doctor", help="check the local installation without model or authentication calls")
+    wish = commands.add_parser("wish", help="build, test and improve a Python tool (paid on OpenRouter)")
+    wish.add_argument("--output", type=Path, required=True, help="private wish directory")
+    action = wish.add_mutually_exclusive_group(required=True)
+    action.add_argument("--goal", help="describe the desired tool")
+    action.add_argument("--answer", help="answer a pending clarification")
+    action.add_argument("--delegate", action="store_true", help="let the model choose a default")
+    action.add_argument("--change", help="revise the tool in this workspace")
+    action.add_argument("--ask", help="ask about the current version without editing")
+    action.add_argument("--status", action="store_true", help="show the wish without calling a model")
+    wish.add_argument("--program", type=Path, help="optional initial solve(data) file sent to the model")
+    wish.add_argument("--examples", type=Path, help="JSON array of required [input, output] pairs")
+    studio = commands.add_parser("studio", help="serve a private interactive workspace on loopback")
+    studio.add_argument("--root", type=Path, default=Path("runs/wishes"))
+    studio.add_argument("--port", type=int, default=0, help="loopback port (default: choose a free port)")
+    for cmd in (wish, studio):
+        cmd.add_argument("--model", required=cmd is studio, help="local:<served-name> or paid OpenRouter model")
+        cmd.add_argument("--batches", type=int, help="maximum RSI batches per revision (default 2)")
+        cmd.add_argument("--env-file", type=Path)
     project = commands.add_parser("project", help="inspect project tests or prepare a task adapter")
     actions = project.add_subparsers(dest="action", required=True)
     inspect = actions.add_parser("inspect", help="suggest existing test commands from project files")
@@ -54,6 +72,31 @@ def parser() -> argparse.ArgumentParser:
     return result
 
 
+def _wish(args):
+    from agentpilot.project.wish import Wish, read
+
+    wish = Wish(args.output)
+    if args.goal is not None:
+        if not args.model:
+            raise ValueError("--goal requires --model")
+        state = wish.create(
+            args.goal, args.model, batches=2 if args.batches is None else args.batches,
+            program=args.program.read_bytes().decode() if args.program else None,
+            examples=read(args.examples) if args.examples else (),
+        )
+    else:
+        if any(x is not None for x in (args.model, args.batches, args.program, args.examples)):
+            raise ValueError("Only set model, batches, program or examples when creating a wish")
+        state = wish.state()
+        if args.status:
+            return state
+        if args.ask is not None:
+            index = len(state["versions"]) - 1
+            return {"answer": wish.explain(args.ask, index if index >= 0 else None)}
+        state = wish.change(state["revision"], answer=args.answer, delegate=args.delegate, instruction=args.change)
+    return wish.run(state["revision"])
+
+
 def main(argv: list[str] | None = None) -> int:
     arguments = parser().parse_args(argv)
     try:
@@ -76,6 +119,19 @@ def main(argv: list[str] | None = None) -> int:
                 "model_probe_performed": False, "worker_probe_performed": False,
                 "note": "The skill guides the current agent. Formal runs require their own valid configuration, environment adapter, worker and model providers; these have not been checked.",
             }
+        elif arguments.command in ("wish", "studio"):
+            from agentpilot.app.cli import _load_env_file, _write_runtime_error
+
+            if arguments.env_file is not None:
+                _load_env_file(arguments.env_file)
+            if arguments.command == "studio":
+                from agentpilot.webui.studio import launch
+
+                return launch(arguments)
+            try:
+                payload = _wish(arguments)
+            except Exception as exc:
+                return _write_runtime_error(exc)
         elif arguments.action == "evolve":
             from agentpilot.app.cli import _load_env_file, _write_runtime_error
             from agentpilot.project.evolution import evolve

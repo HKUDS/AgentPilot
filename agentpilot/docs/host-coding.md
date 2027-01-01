@@ -97,6 +97,10 @@ The agent assesses readiness from the actual configuration and evaluation result
 
 ## Goal-only execution
 
+For a local workspace with early clarification, a runnable preview and background
+improvement, see [Build a tool from a wish](wish.md). The same workflow is
+available from the terminal through `agentpilot wish`.
+
 For a deterministic Python 3.12 standard-library function with exact JSON output,
 the current host can write the [task adapter and starting program](../src/agentpilot/host/skills/agentpilot/references/adapters.md)
 directly. This is the default interactive workflow. It works without a model call

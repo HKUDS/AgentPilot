@@ -227,11 +227,12 @@ input from the caller's argument to the exact returned value.
 {NATIVE_VALUES}
 No tests, examples, printing, I/O, markdown or explanation. Never hard-code answers."""
 
-COMPARISON = r"""Write test inputs only. First check the top-level type of every input.
-An array stays an array even if it contains just one string. Use JSON double
-quotes, never Python single quotes or expressions. For example the response
-field for an array of strings could look like "case_0":"[\"a\",\"b\"]".
-Use compact cases, no long repeated runs.
+COMPARISON = r"""Write exactly ONE new input per field, never a batch of alternatives.
+Match the top-level input type. For a number give only a numeric literal in
+the response string, with no brackets, such as "case_0":"37". An array stays
+an array even if it contains just one string, such as "case_1":"[\"a\",\"b\"]".
+These are formatting examples only. Choose your own fresh, legal values.
+Use JSON double quotes, never Python quotes or expressions. Keep cases compact.
 
 For each field in 'development' create one new comparison INPUT for that
 dimension. For keys in text_fields return the input string itself, with no extra
@@ -259,11 +260,17 @@ case["input"] into a new, concrete input for the same behavior. The cases in
 development are public examples. Use case["dimension"] to identify what to
 preserve. Choose a general transformation, such as a consistent remapping of
 values that preserves the critical relationships. Check the user's domain.
-The returned input must differ from the original and the other examples.
+The returned input must differ from the original and every other public
+input, including public_inputs when supplied. Check the actual generated
+values against that list. A unique boundary can have no distinct equivalent.
+In that case exercise a nearby legal interaction using a genuinely new value.
 Check the transformation on every supplied case. When a change would leave
 the input identical, construct another legal scenario exercising the same
 rule or a nearby interaction. Vary the surrounding context as well.
-Return Python source only. No expected outputs, external access or randomness."""
+If input_check is present, use it as an untrusted hint about which inputs
+the host can verify. Respect the original goal and preserve all constraints.
+Keep the function short. End with a return of the input value itself.
+No output calculation, comments, tests, markdown, external access or randomness."""
 
 PROGRAM = f"""Write a complete, useful initial Python 3.12 standard-library implementation
 of the user's goal following the public contract. Define solve(data) returning a JSON value.
@@ -312,6 +319,14 @@ Preserve the checks and their quotes. Fix the syntax with the smallest
 change possible. If the draft describes the checks in prose, implement them.
 Never invent constraints, solve the task, include examples or use I/O.
 Return an empty string if the original checks cannot be preserved."""
+
+
+class ClarificationNeeded(ValueError):
+    """A public, answerable question, distinct from a failed generation."""
+
+    def __init__(self, question):
+        self.question = question
+        super().__init__("Clarification needed: " + question)
 
 
 class InterfaceConflict(ValueError):
@@ -371,7 +386,7 @@ def author(
         if blocked == "clarify":
             question = require_text(response["contract"], "clarification question")
             save(folder / "clarification.json", {"question": question})
-            raise ValueError("Clarification needed: " + question)
+            raise ClarificationNeeded(question)
         if blocked not in ("none", ""):
             raise ValueError(response["blocked"])
         source = response["source"]
@@ -465,8 +480,8 @@ def _can_report(spec):
 def _usable_check(spec, image, goal, proposed_inputs):
     if not _can_report(spec):
         return False
-    # Only probe inputs already shown in the public review. A rejection
-    # is a working verdict. Repair only if the checker cannot run on any of them.
+    # A rejection is a verdict. A computed value such as an integer is
+    # never a verdict, even if the function ran successfully.
     if image is None or not proposed_inputs:
         return True
     values = [x for x in proposed_inputs if not type_issue(spec, goal, "input", x)]
@@ -476,10 +491,11 @@ def _usable_check(spec, image, goal, proposed_inputs):
         rows = answers(image, source_text(spec["input_check"].strip()), "violation", values)
     except ExecutionFailure:
         return False
-    return any("answer" in row for row in rows)
+    verdicts = [row["answer"] for row in rows if "answer" in row]
+    return bool(verdicts) and all(v is None or isinstance(v, str) for v in verdicts)
 
 
-def interface_spec(client, model, folder, goal, *, proposed_inputs=(), image=None):
+def interface_spec(client, model, folder, goal, *, proposed_inputs=(), image=None, local_probes=()):
     """Check the original request without showing generated contracts or answers."""
     data = {"goal": goal}
     if proposed_inputs:
@@ -543,6 +559,19 @@ def interface_spec(client, model, folder, goal, *, proposed_inputs=(), image=Non
         spec.update(repair)
         if not _usable_check(spec, image, goal, proposed_inputs):
             raise InvalidResponse("The input check is still unusable after repair.", cost)
+    if local_probes and not _usable_check(spec, image, goal, local_probes):
+        # These public probes stay on the host. Repair the checker before
+        # sampling so a broken return type cannot invalidate every draw.
+        repair, cost = ask(
+            client, model, folder / "input-protocol.json",
+            COMPACT_DOMAIN + "\nThe previous checker could not produce valid verdicts. "
+            "Write only an input validator. End the successful path with return None. "
+            "Never compute or return the requested solution.",
+            {"goal": goal}, ("preconditions", "input_check"),
+        )
+        spec.update(repair)
+        if not _usable_check(spec, image, goal, local_probes):
+            raise InvalidResponse("Invalid input checker verdicts on public inputs.", cost)
     return spec
 
 
@@ -563,11 +592,15 @@ def output_hint(spec):
     return " or ".join(spec.get("output_options", ())) or spec["output_type"]
 
 
+def json_type(value):
+    return _JSON_TYPES[type(value)]
+
+
 def type_issue(spec, goal, side, example):
     required = spec[side + "_type"].strip().lower()
     quote = spec[side + "_quote"].strip()
     if required != "any" and _grounded(spec, side, goal):
-        actual = _JSON_TYPES[type(example)]
+        actual = json_type(example)
         if side == "output" and actual in spec.get("output_options", ()):
             return None
         if actual != required:
@@ -1015,6 +1048,7 @@ def comparison_request(examples):
         "development": {
             key: {"dimension": name, "input": value} for key, (name, value) in examples.items()
         },
+        "input_types": {k: json_type(x) for k, (_, x) in examples.items()},
         "text_fields": [k for k, (_, x) in examples.items() if isinstance(x, str)],
     }
 
@@ -1022,6 +1056,8 @@ def comparison_request(examples):
 def transform_cases(client, model, folder, image, context, examples, *, validate=None, spec=None):
     """Derive native inputs from public examples in the existing variant sandbox."""
     def transform(source):
+        # Give the author the parse error rather than a generic runtime failure.
+        ast.parse(source)
         public = list(examples.values())
         try:
             rows = answers(image, source, "variant", public)
@@ -1055,9 +1091,9 @@ def transform_cases(client, model, folder, image, context, examples, *, validate
     return variants
 
 
-def pair_cases(image, goal, base, contract, dev, folder, model, client, *, spec=None):
+def pair_cases(image, goal, base, contract, dev, folder, model, client, *, spec=None, reserved=()):
     """Keep accepted pairs and repair only missing inputs, without disclosing them."""
-    seen = {canonical_json(x) for _, x in dev}
+    seen = {canonical_json(x) for _, x in dev} | set(reserved)
     pending = {f"case_{i}": row for i, row in enumerate(dev)}
     accepted = {}
     errors = {}
@@ -1071,14 +1107,26 @@ def pair_cases(image, goal, base, contract, dev, folder, model, client, *, spec=
     for attempt in range(3):
         path = folder / f"comparison-{attempt}.json"
         request = comparison_request(pending)
+        instruction = COMPARISON
         if attempt:
-            request["public_examples"] = dev
+            if len(pending) < len(dev):
+                request["public_examples"] = dev
+            # Demonstrate the wire format using public inputs only. A small
+            # model can otherwise repeat the same serialization error.
+            request["public_input_map"] = {
+                k: x if isinstance(x, str) else canonical_json(x)
+                for k, (_, x) in pending.items()
+            }
+            instruction += (
+                "\nThe public input map shows the exact required encoding. Rewrite it, "
+                "changing every input to a different legal example. Preserve encoding."
+            )
         try:
             reply, _ = ask(
                 client,
                 model,
                 path,
-                COMPARISON,
+                instruction,
                 {
                     "goal": goal,
                     "contract": contract,
@@ -1127,8 +1175,13 @@ def pair_cases(image, goal, base, contract, dev, folder, model, client, *, spec=
             if any(issues(values)):
                 raise ValueError("Check each variant against the full input and output contract.")
 
+        context = {"goal": goal, "contract": contract}
+        if spec and spec.get("input_check"):
+            context["input_check"] = spec["input_check"]
+        if len(pending) < len(dev):
+            context["public_inputs"] = [x for _, x in dev]
         variants = transform_cases(
-            client, model, folder, image, {"goal": goal, "contract": contract},
+            client, model, folder, image, context,
             comparison_request(pending)["development"], validate=validate, spec=spec,
         )
         accepted.update((k, row["answer"]) for k, row in zip(pending, variants, strict=True))
@@ -1198,10 +1251,19 @@ def _repair_inputs(client, model, folder, image, goal, spec, dev, results):
     return updated
 
 
-def prepare_inputs(image, goal, program, adapter, folder, model, client):
+def prepare_inputs(image, goal, program, adapter, folder, model, client, *, examples=()):
     confirmations = []
+    if examples and adapter is not None:
+        raise ValueError("User examples require a generated adapter")
     if adapter is None:
         request = {"goal": goal}
+        reserved = {canonical_json(x) for x, _ in examples}
+        if examples:
+            request["user_examples"] = examples
+            request["guidance"] = (
+                "These user-confirmed [input, output] pairs are public requirements. "
+                "Derive the general rule. Use other inputs for development."
+            )
         if program is not None:
             hint, _ = ask(
                 client, model, folder / "shape.json", SHAPE,
@@ -1213,6 +1275,14 @@ def prepare_inputs(image, goal, program, adapter, folder, model, client):
         def check(source, *, spec=None):
             contract, rows = invoke(image, source, "development")
             dev = _development(rows)
+            if examples:
+                dev = [(key, x) for key, x in dev if canonical_json(x) not in reserved]
+                if len(dev) < 2:
+                    raise ValueError("Supply two or more fresh inputs beyond the user's examples.")
+                observed = answers(image, source, "reference", [x for x, _ in examples])
+                for (x, y), row in zip(examples, observed, strict=True):
+                    if not matches(row, y):
+                        raise ControlMismatch(f"User example {x!r} requires {y!r}, got {row!r}")
             results = answers(image, source, "reference", [x for _, x in dev])
             for (dimension, value), result in zip(dev, results, strict=True):
                 if "error" in result:
@@ -1258,6 +1328,11 @@ def prepare_inputs(image, goal, program, adapter, folder, model, client):
         base, controls, confirmation = independent_controls(
             image, goal, base, contract, dev, results, folder, model, client
         )
+        if examples:
+            # Carry user expectations through every later evaluator revision.
+            # The third value is an explicit non-answer, never a scored label.
+            controls.extend([[x, y, None if y is not None else False] for x, y in examples])
+            check_controls(image, base, controls)
         base, review_check = review_reference(
             image, goal, base, contract, dev, controls, folder, model, client
         )
@@ -1270,7 +1345,9 @@ def prepare_inputs(image, goal, program, adapter, folder, model, client):
                 _challenge_recovery(client, model, path, image, goal, spec, dev, base, check)
                 confirmations.append(check)
         base += "\n\ndef controls():\n    return " + pformat(controls, width=96) + "\n"
-        adapter = pair_cases(image, goal, base, contract, dev, folder, model, client, spec=spec)
+        adapter = pair_cases(
+            image, goal, base, contract, dev, folder, model, client, spec=spec, reserved=reserved
+        )
     evaluation = design(image, goal, adapter)
     contract, suite, controls = evaluation
     for check in confirmations:

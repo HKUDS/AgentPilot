@@ -69,7 +69,7 @@ snapshot = "{identity}"
 
 
 def prepare(
-    *, goal, program, adapter, output, model, generate_missing=False, _parent_snapshot=None,
+    *, goal, program, adapter, output, model, generate_missing=False, examples=(), _parent_snapshot=None,
     _screen_feedback=None, _coverage=(), _repaired=False,
 ):
     goal = require_text(goal, "goal")
@@ -93,6 +93,7 @@ def prepare(
         evaluation,
         model,
         client,
+        examples=examples,
     )
     revision = Repository(root / "program").seed(source)
     (evaluation / "adapter.py").write_bytes(binding.encode())
