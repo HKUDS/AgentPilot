@@ -14,7 +14,7 @@ from agentpilot.app.model_harnesses import (
     DurablePromptCompletion,
     ProviderProposerHarness,
 )
-from agentpilot.project.models import DispatchError, ProjectCompletions, ask, provider
+from agentpilot.project.models import DispatchError, InvalidResponse, ProjectCompletions, ask, provider
 from agentpilot.project.prepare import runtime
 from agentpilot.providers import CompletionRequest, ProviderError
 
@@ -66,6 +66,7 @@ class LocalProjectTests(unittest.TestCase):
         self.assertFalse(kwargs["follow_redirects"])
         body = kwargs["json"]
         self.assertEqual(body["model"], "example/test")
+        self.assertNotIn("repetition_detection", body)
         self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": False})
         self.assertEqual(body["response_format"]["type"], "json_schema")
         self.assertTrue(body["response_format"]["json_schema"]["strict"])
@@ -74,6 +75,24 @@ class LocalProjectTests(unittest.TestCase):
         self.assertEqual((row["model"], row["provider"]), (MODEL, "local"))
         self.assertEqual((row["input_tokens"], row["output_tokens"]), (31, 10))
         self.assertEqual(row["accounting_status"], "frozen_price")
+
+    def test_local_repetition_stop_is_incomplete_even_with_parseable_json(self):
+        os.environ["AGENTPILOT_LOCAL_REPETITION_LIMIT"] = "12"
+        self.reply["choices"][0]["finish_reason"] = "repetition"
+        for _ in range(2):
+            with self.assertRaisesRegex(InvalidResponse, "repeated text"):
+                self.query()
+        self.assertEqual(
+            self.http.post.call_args.kwargs["json"]["repetition_detection"],
+            {"min_count": 12, "max_pattern_size": 16},
+        )
+        os.environ["AGENTPILOT_LOCAL_REPETITION_LIMIT"] = "15"
+        with self.assertRaisesRegex(DispatchError, "request changed"):
+            self.query()
+        os.environ["AGENTPILOT_LOCAL_REPETITION_LIMIT"] = "1"
+        with self.assertRaisesRegex(ValueError, "REPETITION_LIMIT"):
+            self.query()
+        self.http.post.assert_called_once()
 
     def test_bad_route_never_falls_back_to_cloud(self):
         for port in (

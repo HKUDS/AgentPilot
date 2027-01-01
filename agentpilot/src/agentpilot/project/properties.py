@@ -113,6 +113,16 @@ def calculation_matches(image, source, cases):
 
 def source_text(source):
     lines = source.strip().splitlines()
+    if len(lines) > 1 and lines[-1].strip() == "}":
+        # A structured response can put its closing JSON delimiter inside
+        # the source string. Keep genuine Python set and dict delimiters.
+        body = "\n".join(lines[:-1]) + "\n"
+        try:
+            ast.parse(body)
+        except (SyntaxError, RecursionError):
+            pass
+        else:
+            return body
     if len(lines) >= 3 and lines[0] in ("```python", "```") and lines[-1] == "```":
         return "\n".join(lines[1:-1]) + "\n"
     if len(lines) > 1 and lines[0].strip().lower() in ("python", "python3"):

@@ -2940,6 +2940,20 @@ class EvolutionTests(unittest.TestCase):
         self.assertNotIn("new", json.dumps(request))
         self.assertEqual(set(request), {"goal", "contract", "development"})
 
+    def test_later_pairing_can_find_a_new_variant_without_feedback_about_collisions(self):
+        ctx = self.context()
+        self.client.complete.side_effect = [
+            receipt({"case_0": '["new"]', "case_1": "description"}),
+            receipt({"case_1": '["x"]'}),
+            receipt({"source": """
+def variant(case):
+    return [['x'], ['new'], ['unseen']][case['seed'] % 3]
+"""}),
+        ]
+        rows = ctx.pair([probe(["y"], 1), probe(["x"], 1)])
+        self.assertEqual([row[2] for row in rows], [["new"], ["unseen"]])
+        self.assertEqual(self.client.complete.call_count, 3)
+
     def test_pair_checks_distinctness_on_the_native_value_under_a_cited_interface(self):
         ctx = self.context()
         self.client.complete.side_effect = [

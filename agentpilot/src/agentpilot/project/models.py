@@ -77,6 +77,13 @@ class LocalCompletions:
         self.key = os.getenv("AGENTPILOT_LOCAL_API_KEY")
         self.model = model
         self.served = model.removeprefix("local:")
+        # vLLM extension. Leave other OpenAI-compatible transports unchanged.
+        self.repetition_detection = None
+        limit = os.getenv("AGENTPILOT_LOCAL_REPETITION_LIMIT")
+        if limit:
+            if not limit.isascii() or not limit.isdigit() or int(limit) < 2:
+                raise ValueError("AGENTPILOT_LOCAL_REPETITION_LIMIT must be an integer >= 2")
+            self.repetition_detection = {"min_count": int(limit), "max_pattern_size": 16}
         # No per-token API charge. Do not claim a provider-reported cost.
         self.prices = FrozenPriceBook({("openai", self.served): TokenPrice(0, 0)})
 
@@ -89,6 +96,8 @@ class LocalCompletions:
         def create(**payload):
             if request.disable_reasoning:
                 payload["chat_template_kwargs"] = {"enable_thinking": False}
+            if self.repetition_detection:
+                payload["repetition_detection"] = self.repetition_detection
             headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
             response = httpx.post(
                 self.url, json=payload, headers=headers, timeout=900,
@@ -147,7 +156,10 @@ def ask(client, model, path, instruction, data, fields, *, choices=None, max_out
             "additionalProperties": False,
         },
     )
-    key = stable_id("request", request)
+    if isinstance(client, LocalCompletions) and client.repetition_detection:
+        key = stable_id("request", request, client.repetition_detection)
+    else:
+        key = stable_id("request", request)
     if not path.exists():
         pending = path.with_suffix(".pending")
         try:
@@ -173,6 +185,11 @@ def ask(client, model, path, instruction, data, fields, *, choices=None, max_out
         )
     if not receipt["attestation_id"] or not accounted:
         raise DispatchError(f"model cost unknown. Check {path}")
+    if receipt["raw_finish_reason"] == "repetition":
+        raise InvalidResponse(
+            "Generation stopped on repeated text. Use concise code and loops for repeated data.",
+            receipt["cost_usd"],
+        )
     if receipt["raw_finish_reason"] == "length":
         raise InvalidResponse(
             "Response truncated. Use compact code and generate repetitive inputs with loops.",

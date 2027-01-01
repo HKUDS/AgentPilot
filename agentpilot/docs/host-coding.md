@@ -146,7 +146,9 @@ agentpilot project prepare \
   a rejection by citing the requirement, correcting the predicate and giving
   a nearby illegal input. Both predicates must reject the negative control
   and the replacement must pass the entire public set with the original
-  top-level types. Otherwise a development conflict prompts a new draft.
+  top-level types. If every objection lacks a citation, that same review
+  instead derives a fresh predicate from the goal alone. It must clear
+  the entire public set. Unresolved conflicts prompt a new draft.
   If a public argument crashes the reference, the host checks the cited
   input type first. A mismatch triggers a fresh draft from the goal and
   the type conflict without passing the malformed implementation.
@@ -158,8 +160,8 @@ agentpilot project prepare \
   the same budget. A wrong answer alone never triggers this retry. A supplied
   starter that returns on some inputs can still enter RSI unchanged.
   If only some inputs in the final generated draft violate cited
-  preconditions, one request can write a sandboxed `variant(data)` to
-  replace those inputs alone. It receives no outputs or implementations.
+  preconditions, the model can write a sandboxed `variant(case)` to
+  replace those inputs alone. It receives no labels or implementations.
   The original interface check must accept
   the full revised set, preserving its size, dimensions and all valid inputs.
   A broken predicate or an incompatible top-level type cannot use this path.
@@ -167,7 +169,13 @@ agentpilot project prepare \
   For bad comparison inputs the host requests replacements for just
   those inputs and keeps valid pairs. If direct drafts fail, the proposer
   can write a sandboxed transformation for the remaining public examples.
-  Its outputs still need to be distinct, legal and executable by the grader.
+  Both repairs use the same interface. The host calls `variant(case)`
+  with the public `input`, its `dimension` and a `seed` from 0 through 7.
+  It pools distinct, legal inputs across preparation attempts and assigns
+  one to each missing case. A case with several alternatives can give up
+  an input needed by another case. The alternatives add no scored cases.
+  Later task revisions can use the same seeds, with no retry based on
+  measurements or collisions with protected inputs.
   A separate request solves two short
   development inputs without the reference answers. String outputs stay literal.
   When a negative control duplicates a positive, the host can use the other
@@ -647,13 +655,17 @@ ordinary ranking throughout.
    that the predicate covers all the user's requirements.
 3. From the goal and public interface, independently draft one sampler for
    ordinary usage and one for challenging interactions. Neither sees programs,
-   scores or private cases. After a correction the host supplies up to four
+   scores or private cases. For a generated evaluator, the stress sampler
+   request also asks for a short description of a possible failure and
+   the input condition that would expose it. This description carries
+   no weight in scoring. After a correction the host supplies up to four
    unlabeled development inputs as format hints, excluding protected values.
    Pilot each on 16 seeds. If invalid draws leave
    a single repeated fallback or no valid input, request a repair before
    scoring. The repair can cite the failed input requirement. For a generated
    evaluator, sampler retries use the goal and the same kind of public format
-   hints without the previous draft or generated description. If the two
+   hints without the generated description. Only a Python syntax error
+   returns the sampler's own draft for correction. If the two
    primary samplers produce the same set of valid pilot inputs, even in
    different orders, ask for a different construction within the existing
    draft limit. Persistent duplication blocks confirmation. Different pilot
@@ -816,6 +828,12 @@ In the runner shell, choose the same port and prefix the served name with
 `local:`. On a shared machine protect the server with a key and set
 `AGENTPILOT_LOCAL_API_KEY` in the runner environment to match. Keep the key
 out of the command line and prepared files.
+
+If your local vLLM server supports `repetition_detection`, you can set
+`AGENTPILOT_LOCAL_REPETITION_LIMIT=12` to stop a generation when a pattern
+of up to 16 tokens repeats 12 times consecutively. The runner treats a
+repetition stop as an incomplete response within the existing retry budget.
+Leave this unset for other servers or tasks requiring long literal repetitions.
 
 ```bash
 export AGENTPILOT_LOCAL_PORT=8000

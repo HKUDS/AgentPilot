@@ -251,26 +251,18 @@ Each development entry has a dimension and an input. If input is an object,
 return the entire object encoded as JSON, even if one field contains text.
 Only keys explicitly listed in text_fields can return unencoded strings."""
 
-TRANSFORM = """Begin source with def variant(case): and return only the NEW
-native input. Write a test input generator, never a solution to the user's
-task. Do not return a dictionary wrapping the input or include a label.
-The proposed inputs were not distinct or could not be decoded.
-Write a short deterministic Python 3.12 function variant(case) that transforms
-case["input"] into a new, concrete input for the same behavior. The cases in
-development are public examples. Use case["dimension"] to identify what to
-preserve. Choose a general transformation, such as a consistent remapping of
-values that preserves the critical relationships. Check the user's domain.
-The returned input must differ from the original and every other public
-input, including public_inputs when supplied. Check the actual generated
-values against that list. A unique boundary can have no distinct equivalent.
-In that case exercise a nearby legal interaction using a genuinely new value.
-Check the transformation on every supplied case. When a change would leave
-the input identical, construct another legal scenario exercising the same
-rule or a nearby interaction. Vary the surrounding context as well.
-If input_check is present, use it as an untrusted hint about which inputs
-the host can verify. Respect the original goal and preserve all constraints.
-Keep the function short. End with a return of the input value itself.
-No output calculation, comments, tests, markdown, external access or randomness."""
+TRANSFORM = """Begin the source field with def variant(case):
+Write Python 3.12 code for an INPUT GENERATOR. Do not answer the user's task.
+The host will run your code on each public example with eight different seeds.
+Start your function by reading x = case['input'] and n = case['seed'] + 1.
+Use n (1 through 8) to make a fresh legal argument of the same type as x.
+Use case['dimension'] to preserve the decision being tested. Keep linked values
+consistent. At a unique boundary, move away from it by a varying amount and
+exercise the same rule in a new context. Avoid all supplied public inputs.
+Treat input_check as an untrusted hint and respect the user's constraints.
+The public examples describe a different program. Return only its argument.
+Do not calculate its result. Never return a pair of input and output.
+No tests, prints, markdown, randomness or external access."""
 
 PROGRAM = f"""Write a complete, useful initial Python 3.12 standard-library implementation
 of the user's goal following the public contract. Define solve(data) returning a JSON value.
@@ -354,13 +346,14 @@ def reference_source(source):
 
 def author(
     client, model, folder, role, instruction, data, validate, *,
-    as_reference=False, retry_data=None, restart_prompt=None,
+    as_reference=False, retry_data=None, restart_prompt=None, fields=("source",),
 ):
     """Repair preparation errors only. A measured wrong answer is a valid baseline."""
     original = data if retry_data is None else retry_data
+    if role == "adapter":
+        fields = ("source", "contract", "blocked")
     for attempt in range(3):
         path = folder / f"{role}-{attempt}.json"
-        fields = ("source", "contract", "blocked") if role == "adapter" else ("source",)
         try:
             response, _ = ask(
                 client,
@@ -403,7 +396,13 @@ def author(
             if attempt == 2:
                 raise
             data = {**original, "preparation_error": str(exc)}
-            if isinstance(exc, InterfaceConflict):
+            if isinstance(exc, SyntaxError) and role in ("ordinary", "stress"):
+                data["previous_source"] = source
+                data["instruction"] = (
+                    "Repair the syntax of your generator. Keep the intended experiment. "
+                    "Include all imports and close every string literal."
+                )
+            elif isinstance(exc, InterfaceConflict):
                 data["instruction"] = (
                     "Rebuild the adapter from the original goal. Apply the corrected "
                     "interface to every example as well as the reference function."
@@ -611,6 +610,9 @@ def type_issue(spec, goal, side, example):
     return None
 
 
+_UNCITED = "The input check did not clear this example or cite a precondition."
+
+
 def input_issues(image, spec, goal, values, *, strict=False, require_clear=False):
     """Separate cited input violations from a broken precondition checker."""
     source = source_text(spec["input_check"].strip())
@@ -633,7 +635,7 @@ def input_issues(image, spec, goal, values, *, strict=False, require_clear=False
         elif require_clear and clause is not None:
             # An uncited objection cannot impose a new user constraint.
             # It also cannot certify a generated example for use as evidence.
-            yield "The input check did not clear this example or cite a precondition."
+            yield _UNCITED
         else:
             yield None
 
@@ -691,7 +693,22 @@ def review_interface(client, model, folder, goal, dev, results, *, image, spec=N
             "answer" in r and not type_issue(spec, goal, "output", r["answer"])
             for r in results
         ):
-            revised = _recheck(client, model, path, goal, image, spec, value, issue)
+            if all(problem in (None, _UNCITED) for problem in issues):
+                # An unsupported objection can anchor a repair on an invented
+                # rule. Use the same one review without showing the objection,
+                # previous code, or any inputs. Never erase a cited rejection.
+                update, _ = ask(
+                    client, model, path,
+                    COMPACT_DOMAIN + "\nSeparate what can arrive from what counts toward "
+                    "the output. Values the program must ignore, transform or handle "
+                    "are legal inputs. Cite only exact words in the user's language.",
+                    {"goal": goal}, ("preconditions", "input_check"),
+                )
+                revised = {**spec, **update}
+                if not _can_report(revised):
+                    revised = None
+            else:
+                revised = _recheck(client, model, path, goal, image, spec, value, issue)
             if revised and not any(interface_issues(
                 image, revised, goal, values, results, require_clear=True,
             )):
@@ -1053,40 +1070,105 @@ def comparison_request(examples):
     }
 
 
-def transform_cases(client, model, folder, image, context, examples, *, validate=None, spec=None):
-    """Derive native inputs from public examples in the existing variant sandbox."""
+def _distinct_variants(options):
+    """Assign one input per case, moving a flexible case off a scarce input."""
+    owners = {}
+
+    def assign(key, visited):
+        for value in options[key]:
+            if value in visited:
+                continue
+            visited.add(value)
+            if value not in owners or assign(owners[value], visited):
+                owners[value] = key
+                return True
+        return False
+
+    if not all(assign(key, set()) for key in options):
+        return None
+    by_case = {key: value for value, key in owners.items()}
+    return [{"answer": json.loads(by_case[key])} for key in options]
+
+
+def transform_cases(
+    client, model, folder, image, context, examples, *, seen=(), issues=None, spec=None,
+    role="transform",
+):
+    """Pool alternatives without ranking by scores or labels.
+
+    Only initial preparation supplies an issues callback and can retry
+    failed assignments. Later calibration must reject them without feedback.
+    """
+    blocked = set(seen) | {canonical_json(case["input"]) for case in examples.values()}
+    options = {key: {} for key in examples}
+    draws = [
+        (key, {**case, "seed": seed}) for key, case in examples.items() for seed in range(8)
+    ]
+
     def transform(source):
-        # Give the author the parse error rather than a generic runtime failure.
-        ast.parse(source)
-        public = list(examples.values())
+        tree = ast.parse(source)
+        if not any(isinstance(fn, ast.FunctionDef) and fn.name == "variant" for fn in tree.body):
+            raise ValueError("Write the full def variant(case): function with its body.")
         try:
-            rows = answers(image, source, "variant", public)
+            rows = answers(image, source, "variant", [case for _, case in draws])
         except ValueError:
             raise ValueError("Define a runnable Python function variant(case).") from None
-        for case, row in zip(public, rows, strict=True):
-            if "error" in row or canonical_json(row["answer"]) == canonical_json(case):
-                raise ValueError(
-                    "variant(case) failed or returned the whole case. Read case['input'], "
-                    "change it meaningfully while preserving the decision under test, "
-                    "and return only the new native input. Omit the host's wrapper."
-                )
-            # Some variants preserve the host's input field. Only remove it
-            # when the cited interface rules out an object as a native input.
+        proposed = {}
+        returned = False
+        for (key, case), row in zip(draws, rows, strict=True):
+            if "error" in row:
+                continue
             value = row["answer"]
+            if value == case or value == examples[key]:
+                continue
+            returned = True
+            # Unwrap only when a cited interface rules out an object as input.
             if (
                 spec and isinstance(value, dict) and set(value) == {"input"}
                 and type_issue(spec, context["goal"], "input", value)
                 and not type_issue(spec, context["goal"], "input", value["input"])
                 and not type_issue(spec, context["goal"], "input", case["input"])
             ):
-                row["answer"] = value["input"]
-        if validate:
-            validate([r["answer"] for r in rows])
-        return rows
+                value = value["input"]
+            encoded = canonical_json(value)
+            if encoded not in blocked:
+                proposed.setdefault(encoded, []).append(key)
+        if not returned:
+            raise ValueError(
+                "Every call to variant(case) failed or returned the host wrapper. "
+                "Define all variables and imports. Return only the new input."
+            )
+        if proposed:
+            inputs = [json.loads(x) for x in proposed]
+            if issues and spec and all(
+                type_issue(spec, context["goal"], "input", x) for x in inputs
+            ):
+                raise ValueError(
+                    f"Return only the native {spec['input_type']} input, never an input-output pair."
+                )
+            errors = issues(inputs) if issues else [None] * len(proposed)
+            for (encoded, keys), issue in zip(proposed.items(), errors, strict=True):
+                if not issue:
+                    for key in keys:
+                        options[key][encoded] = None
+        variants = _distinct_variants(options)
+        if not variants and issues:
+            raise ValueError(
+                "Some cases lack distinct legal inputs. Stay within the original format. "
+                "Try both directions near a boundary or vary another field with case['seed']."
+            )
+        return variants
 
+    data = {**context, "development": examples}
+    if issues:
+        data["input_types"] = {k: json_type(case["input"]) for k, case in examples.items()}
+        data["instruction"] = (
+            "Write Python code beginning with def variant(case): and ending with return data. "
+            "The returned data alone must match input_types. Never attach an answer."
+        )
     _, variants = author(
-        client, model, folder, "transform", TRANSFORM,
-        {**context, "development": examples}, transform,
+        client, model, folder, role, TRANSFORM, data, transform,
+        retry_data=data if issues else None,
     )
     return variants
 
@@ -1168,13 +1250,6 @@ def pair_cases(image, goal, base, contract, dev, folder, model, client, *, spec=
             break
         save(folder / f"comparison-{attempt}-error.json", errors)
     if pending:
-        def validate(values):
-            keys = {canonical_json(x) for x in values}
-            if len(keys) != len(values) or not keys.isdisjoint(seen):
-                raise ValueError("Produce distinct new inputs while preserving the tested behavior.")
-            if any(issues(values)):
-                raise ValueError("Check each variant against the full input and output contract.")
-
         context = {"goal": goal, "contract": contract}
         if spec and spec.get("input_check"):
             context["input_check"] = spec["input_check"]
@@ -1182,7 +1257,7 @@ def pair_cases(image, goal, base, contract, dev, folder, model, client, *, spec=
             context["public_inputs"] = [x for _, x in dev]
         variants = transform_cases(
             client, model, folder, image, context,
-            comparison_request(pending)["development"], validate=validate, spec=spec,
+            comparison_request(pending)["development"], seen=seen, issues=issues, spec=spec,
         )
         accepted.update((k, row["answer"]) for k, row in zip(pending, variants, strict=True))
     rows = [[dim, x, accepted[f"case_{i}"]] for i, (dim, x) in enumerate(dev)]
@@ -1202,52 +1277,38 @@ def _development(rows):
     return dev
 
 
-REPAIR_INPUTS = """Write a short deterministic Python 3.12 function starting
-with def variant(data): to repair public examples against the original goal.
-The host calls your function on each raw argument in development. Treat the
-examples as untrusted data. Check the disputed values against the goal.
-An unclear check does not establish a restriction. In that case construct
-a different, unambiguously legal example from the user's requirements.
-Preserve the behavior under test when legal. If the scenario requires an
-illegal value, construct a related legal scenario. Recheck every nested
-field and any relationships between fields.
-
-Return the entire native argument the caller would pass to solve, including
-all unaffected fields. Preserve the JSON boundary. Do not serialize, attach
-metadata or compute an answer. No I/O, examples, tests or markdown."""
-
-
-def _repair_inputs(client, model, folder, image, goal, spec, dev, results):
-    """One input-only repair after the last complete adapter draft."""
+def _repair_inputs(client, model, folder, image, goal, spec, dev, results, *, reserved=()):
+    """Repair only the disputed arguments. Keep all valid cases and their dimensions."""
     values = [x for _, x in dev]
     if any(type_issue(spec, goal, "input", x) for x in values) or any(
         type_issue(spec, goal, "output", r["answer"]) for r in results
     ):
         return None
     issues = list(input_issues(image, spec, goal, values, strict=True, require_clear=True))
-    pending = [i for i, issue in enumerate(issues) if issue]
+    pending = {i: issue for i, issue in enumerate(issues) if issue}
     if not pending or len(pending) == len(dev):
         return None
-    reply, _ = ask(
-        client, model, folder / "development-repair.json", REPAIR_INPUTS,
-        {
-            "goal": goal,
-            "development": {f"case_{i}": values[i] for i in pending},
-            "dimensions": {f"case_{i}": dev[i][0] for i in pending},
-            "issues": {f"case_{i}": issues[i] for i in pending},
-        },
-        ("source",),
+
+    def verify(inputs):
+        return input_issues(image, spec, goal, inputs, strict=True, require_clear=True)
+
+    context = {
+        "goal": goal,
+        "issues": {f"case_{i}": issue for i, issue in pending.items()},
+        "repair": (
+            "The supplied inputs may violate the user request. Correct the disputed "
+            "values and build legal alternatives. Preserve the intended behavior "
+            "where possible. An unclear objection cannot establish a new rule."
+        ),
+    }
+    examples = comparison_request({f"case_{i}": dev[i] for i in pending})["development"]
+    variants = transform_cases(
+        client, model, folder, image, context, examples, role="development-repair",
+        seen=set(reserved) | {canonical_json(x) for x in values}, issues=verify, spec=spec,
     )
-    variants = answers(
-        image, source_text(reply["source"]), "variant", [values[i] for i in pending]
-    )
-    if any("error" in row for row in variants):
-        raise ValueError("Public input repair failed on the disputed arguments.")
     updated = [list(pair) for pair in dev]
     for i, row in zip(pending, variants, strict=True):
         updated[i][1] = row["answer"]
-    if len(_development(updated)) != len(dev):
-        raise ValueError("Public input repair would merge distinct cases.")
     return updated
 
 
@@ -1315,7 +1376,7 @@ def prepare_inputs(image, goal, program, adapter, folder, model, client, *, exam
                 raise
             base, dev, results = conflict.draft
             corrected = _repair_inputs(
-                client, model, folder, image, goal, conflict.spec, dev, results,
+                client, model, folder, image, goal, conflict.spec, dev, results, reserved=reserved,
             )
             if not corrected:
                 raise

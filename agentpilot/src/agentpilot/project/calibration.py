@@ -307,13 +307,12 @@ class Calibration:
                 break
         if pending:
             variants = transform_cases(
-                self.client, self.model, self.folder, self.image, self.public, pending, spec=spec
+                self.client, self.model, self.folder, self.image, self.public, pending,
+                seen=seen, spec=spec,
             )
-            for key, row in zip(pending, variants, strict=True):
-                if canonical_json(row["answer"]) in seen:
-                    raise Rejected("The comparison author could not produce distinct, valid inputs.")
-                values[key] = row["answer"]
-                seen.add(canonical_json(values[key]))
+            if not variants:
+                raise Rejected("The comparison author could not produce distinct, valid inputs.")
+            values.update((k, row["answer"]) for k, row in zip(pending, variants, strict=True))
         return [
             [case["dimension"], case["input"], values[k]]
             for k, case in cases.items()

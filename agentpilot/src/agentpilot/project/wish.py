@@ -49,7 +49,7 @@ In sample give ONE small, realistic input to solve(data) as valid JSON text.
 The sample itself defines the input shape. Encode strings with JSON quotes.
 Use a string for pasted text, a number for a single quantity or a flat object
 with readable field names for several values. Avoid needless keys and wrappers.
-The interface is shared with the independent checker. Include only units,
+In interface include only units,
 field names and meanings, explicitly required ranges, output representation
 and any choices explicitly delegated by the user. Never derive answers here.
 Preserve the requested presentation. For plain text output
@@ -344,10 +344,6 @@ class Wish:
         update("building")
         sample, boundary, user_words = _preview_input(client, model, folder, state, plan["sample"])
         contract = plan["interface"] + f"\nPreview input type: {json_type(sample)}."
-        # The generated summary can contain an unsupported assumption. Keep it out of
-        # both implementation and evaluation. Only share the calling convention.
-        goal += ("\nUse the proposed interface only for details left open by the user. "
-                 "Preserve all explicit user requirements.\n" + contract)
         image = resolve_image()
 
         def smoke(source):
@@ -386,9 +382,9 @@ class Wish:
             source, output = author(client, model, folder, "program", PROGRAM, data, smoke)
         publish("draft", source, output)
         update("checking")
-        goal += (f"\nThe preview returns a JSON {json_type(output)}. Keep the same interface "
-                 "on similar inputs unless it conflicts with the user's request. "
-                 "Derive correct answers independently.")
+        # Only user requirements and explicitly delegated decisions can
+        # ground the evaluator. Preparation already infers missing JSON
+        # shape from the program. Preview prose and output can be wrong.
         prepared = prepare(
             goal=goal, program=folder / "draft.py", adapter=None, model=model,
             output=folder / "project", generate_missing=True, examples=examples,

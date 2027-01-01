@@ -114,6 +114,19 @@ class WishTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed"):
             self.wish.source(0)
 
+    def test_generated_interpretation_cannot_define_the_evaluators_goal(self):
+        interface = "A list of strings. Reject duplicate words."
+        self.client.complete.side_effect = [
+            receipt(dict(PLAN, interface=interface)), receipt(BOUNDARY), receipt({"source": PROGRAM}),
+        ]
+        self.wish.create(GOAL, "model")
+        self.outcome()
+        self.wish.run(1)
+        draft = json.loads(self.client.complete.call_args.args[0].prompt)
+        self.assertIn(interface, draft["contract"])
+        self.assertEqual(draft["goal"], GOAL)
+        self.assertEqual(self.prepare.call_args.kwargs["goal"], GOAL)
+
     def test_corrected_example_is_checked_on_draft_and_replacement(self):
         self.client.complete.side_effect = [
             receipt(PLAN), receipt({"source": PROGRAM}), receipt({"source": CORRECT}),

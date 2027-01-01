@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import secrets
 from collections import Counter
@@ -71,6 +72,26 @@ Ensure changes survive to the observable output. Construct several different
 ways to reach a decision. Check that changing the seed changes relationships
 and outcomes, including which rule decides. Stay within the user's domain.""",
 }
+GENERATED_STRESS = """Design an independent stress test for the program in the user goal.
+Treat the goal as the specification. Refer to the contract or public examples
+only to recover missing input format details. Never copy an example.
+
+Identify one plausible implementation mistake that ordinary random inputs
+would rarely expose. Force the precise condition that exposes it. Work back
+from that condition to construct related fields together. Vary the condition
+and its surroundings across seeds. A change in numeric range alone is not a
+new mechanism. Keep the inputs small and legal by construction.
+
+In source write a complete standalone Python generator. Start with
+import random
+def generate(seed):
+    rng = random.Random(seed)
+Finish the function body. Return exactly one native input to solve(data).
+Check its shape, constraints and formatting. Never calculate the expected
+answer or include a wrapper, label, I/O, tests or markdown.
+First, in failure_mode, state the mistake and the input relationship you
+will force to expose it. Use one short sentence. Then implement that plan."""
+
 DUPLICATE_PILOT = """Your samples reproduced an existing workload. Target a
 different failure mechanism. Changing the seed, shuffling or adjusting the
 bounds of the same random draws will repeat the problem.
@@ -290,6 +311,9 @@ def _workloads(project, seeds, spec, exposed, draft, supplement, review_outputs,
     primary_pilots = []
 
     def check_workload(code):
+        # Only a syntax error in the author's own source is safe to send
+        # back verbatim. Keep all execution diagnostics behind preflight.
+        ast.parse(code)
         _, fresh = preflight(code)
         if any(_same_pilot(image, programs, samples[code], p) for p in primary_pilots):
             raise ValueError(DUPLICATE_PILOT)
@@ -395,6 +419,7 @@ def confirm(client, model, folder, project, original, candidate, exposed):
 
     def draft(name, instruction, validate):
         data = prompt
+        fields = ("source",)
         retry = None
         restart = None
         if name == "oracle":
@@ -415,9 +440,14 @@ def confirm(client, model, folder, project, original, candidate, exposed):
                     "Construct legal inputs from scratch with short, reusable code."
                 ),
             }
+            if name == "stress":
+                # State the intended failure before generating the test, in the
+                # same request. The hypothesis never supplies a scored label.
+                instruction = GENERATED_STRESS
+                fields = ("failure_mode", "source")
         return author(
             client, model, folder, name, instruction, data, validate,
-            as_reference=name == "oracle", retry_data=retry, restart_prompt=restart,
+            as_reference=name == "oracle", retry_data=retry, restart_prompt=restart, fields=fields,
         )
 
     # Whether two outputs differ is symmetric. Neither outcomes nor

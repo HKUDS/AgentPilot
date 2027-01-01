@@ -62,6 +62,10 @@ the program. Use `--change` for a new revision. A late result cannot overwrite a
 newer revision.
 
 The runner checks a draft in a disposable container before preparing the suite.
+The evaluator gets your goal, clarifications, changes, examples and choices
+you delegated. The preview description and its answer stay out of that goal.
+When the calling convention is incomplete, a separate request extracts
+missing JSON details from the draft.
 User examples constrain the draft, reference and final artifact. The initial
 generated suite excludes them from both scored splits. The existing
 [project loop](host-coding.md#improving-an-open-ended-evaluation) can improve

@@ -166,11 +166,14 @@ class ConfirmationTests(unittest.TestCase):
         supplement="",
         refinement="",
     ):
+        stress = {"source": "def generate(seed): return " + b}
+        if self.project.snapshot.get("evaluation_origin") == "generated":
+            stress["failure_mode"] = "Repeated values change the count."
         primary = iter(
             [
                 receipt(COMPATIBLE),
                 receipt({"source": "def generate(seed): return " + a}),
-                receipt({"source": "def generate(seed): return " + b}),
+                receipt(stress),
                 receipt({"source": oracle}),
                 *(reconstruction if isinstance(reconstruction, tuple)
                   else (receipt({"source": reconstruction or oracle}),)),
@@ -513,7 +516,7 @@ class ConfirmationTests(unittest.TestCase):
         self.client.complete.side_effect = [
             receipt(COMPATIBLE),
             receipt({"source": "def generate(seed): return ['u'+str(seed)] * 2"}),
-            receipt({"source": "def generate(seed): return ['v'+str(seed)] * 3"}),
+            receipt({"failure_mode": "Repeated values.", "source": "def generate(seed): return ['v'+str(seed)] * 3"}),
             receipt({"source": broken}),
             receipt({"source": broken}),
             receipt({"source": REFERENCE}),
@@ -680,7 +683,7 @@ class ConfirmationTests(unittest.TestCase):
             receipt(COMPATIBLE),
             receipt({"source": "def generate(seed): return 'wrong shape'"}),
             receipt({"source": "def generate(seed): return ['u'+str(seed)] * 2"}),
-            receipt({"source": "def generate(seed): return ['v'+str(seed)] * 3"}),
+            receipt({"failure_mode": "Repeated values.", "source": "def generate(seed): return ['v'+str(seed)] * 3"}),
             receipt({"source": REFERENCE}),
         ]
         result = confirmation.confirm(
@@ -788,6 +791,32 @@ class ConfirmationTests(unittest.TestCase):
         self.assertIn("different failure mechanism", request["preparation_error"])
         self.assertEqual(set(request), {"goal", "contract", "preparation_error", "previous_source"})
         self.assertNotIn("a15", json.dumps(request))
+
+    def test_generated_stress_repairs_its_own_syntax_without_copying_the_first_sampler(self):
+        self.project.snapshot.update(evaluation_origin="generated")
+        ordinary = "def generate(seed): return ['ordinary'+str(seed)] * 2"
+        broken = "def generate(seed): return ['other'+str(seed)] * (3"
+        self.client.complete.side_effect = [
+            receipt(COMPATIBLE),
+            receipt({"source": ordinary}),
+            receipt({"failure_mode": "Repeated values.", "source": ordinary}),
+            receipt({"failure_mode": "Repeated values.", "source": broken}),
+            receipt({"failure_mode": "Repeated values.", "source": broken + ")"}),
+            receipt({"source": REFERENCE}),
+        ]
+        result = confirmation.confirm(
+            self.client, "model", self.root / "confirmation", self.project, PROGRAM, GOOD, set()
+        )
+        self.assertEqual(result["outcome"], "confirmed")
+        for i in (2, 3, 4):
+            request = json.loads(self.client.complete.call_args_list[i].args[0].prompt)
+            self.assertNotIn(ordinary, str(request))
+            self.assertNotIn("private", str(request))
+            if i == 4:
+                self.assertEqual(request["previous_source"], broken)
+                self.assertIn("never closed", request["preparation_error"])
+            else:
+                self.assertNotIn("previous_source", request)
 
     def test_duplicate_primary_workloads_cannot_claim_replication(self):
         duplicate = receipt({"source": "def generate(seed): return [str(seed)] * 2"})

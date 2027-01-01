@@ -866,36 +866,36 @@ class ProjectTests(unittest.TestCase):
         }
         draft = receipt({"source": BASE, "contract": CONTRACT, "blocked": "none"})
         for i, (answer, error) in enumerate((
-            ('["one", "one"]', ValueError),
-            ("data[0]", ValueError),
-            ("[]", author.InterfaceConflict),
+            ('["one", "one"]', "distinct legal inputs"),
+            ("case['input'][0]", "Every call"),
+            ("[]", "distinct legal inputs"),
             ('["more", "words"]', None),
         )):
             with self.subTest(answer=answer):
                 folder = self.root / str(i)
                 folder.mkdir()
                 client = Mock()
+                variant = receipt({"source": f"def variant(case): return {answer}"})
                 client.complete.side_effect = [
                     receipt({"shape": ""}), draft, receipt(spec),
                     receipt({"requirement": "", "negative": "", "input_check": ""}),
-                    draft, draft, receipt({"source": f"def variant(data): return {answer}"}),
+                    draft, draft, *([variant] * (3 if error else 1)),
                     receipt({"correct_0": "1", "wrong_0": "2", "correct_1": "2", "wrong_1": "1"}),
                     receipt(CONSISTENT),
                     receipt({"case_0": '["other","other"]', "case_1": '["a","b"]'}),
                 ]
                 args = ("image", goal, PROGRAM, None, folder, "model", client)
                 if error:
-                    with self.assertRaises(error):
+                    with self.assertRaisesRegex(ValueError, error):
                         author.prepare_inputs(*args)
-                    self.assertEqual(client.complete.call_count, 7)
+                    self.assertEqual(client.complete.call_count, 9)
                     continue
                 _, source, _, suite, _, _ = author.prepare_inputs(*args)
                 self.assertEqual(len(suite.development), 2)
                 _, dev = run_fixture("image", source, "development")
                 self.assertEqual(dev, [["repeat", ["one", "one"]], ["empty", ["more", "words"]]])
                 data = json.loads(client.complete.call_args_list[6].args[0].prompt)
-                self.assertEqual(data["development"], {"case_1": []})
-                self.assertEqual(data["dimensions"], {"case_1": "empty"})
+                self.assertEqual(data["development"], {"case_1": {"dimension": "empty", "input": []}})
                 self.assertNotIn("expected", data)
                 self.assertNotIn("reference", data)
 
@@ -907,7 +907,7 @@ class ProjectTests(unittest.TestCase):
         dev = [["empty", []], ["other", ["x"]]]
         results = [{"answer": 0}, {"answer": 1}]
         client = Mock()
-        client.complete.return_value = receipt({"source": "def variant(data): return ['y']"})
+        client.complete.return_value = receipt({"source": "def variant(case): return ['y']"})
         with self.assertRaisesRegex(author.InterfaceConflict, "did not clear") as error:
             author.review_interface(
                 client, "model", self.root, GOAL, dev, results, image="image", spec=spec,
@@ -918,7 +918,7 @@ class ProjectTests(unittest.TestCase):
         )
         self.assertEqual(updated, [["empty", ["y"]], dev[1]])
         prompt = json.loads(client.complete.call_args.args[0].prompt)
-        self.assertEqual(prompt["development"], {"case_0": []})
+        self.assertEqual(prompt["development"], {"case_0": {"dimension": "empty", "input": []}})
         self.assertNotIn("invented reason", str(prompt))
         self.assertNotIn("expected", prompt)
         self.assertIs(
@@ -929,6 +929,48 @@ class ProjectTests(unittest.TestCase):
             spec,
         )
         self.assertEqual(client.complete.call_count, 1)
+
+    def test_repair_only_discards_an_extra_envelope_delimiter_after_complete_source(self):
+        code = "def variant(case):\n    return {\n        'words': case['input']\n    }\n"
+        self.assertEqual(author.source_text(code), code)
+        self.assertEqual(author.source_text(code + "}"), code)
+        self.assertEqual(author.source_text("def broken(:\n}"), "def broken(:\n}")
+
+    def test_unsupported_public_objection_gets_a_blind_check_before_losing_coverage(self):
+        goal = "Count unique words in a list. Ignore empty entries."
+        client = Mock()
+        client.complete.side_effect = [
+            receipt(dict(COMPATIBLE, input_check=(
+                "def violation(x): return 'invented restriction' if '' in x else None"
+            ))),
+            receipt({"preconditions": "a list", "input_check": (
+                "def violation(x): return None if isinstance(x, list) else 'a list'"
+            )}),
+        ]
+        accepted = author.review_interface(
+            client, "model", self.root, goal, [["blank", [""]], ["other", ["a"]]],
+            [{"answer": 0}, {"answer": 1}], image="image",
+        )
+        self.assertEqual(json.loads(client.complete.call_args.args[0].prompt), {"goal": goal})
+        self.assertNotIn("invented", accepted["input_check"])
+        self.assertEqual(client.complete.call_count, 2)
+
+    def test_blind_domain_repair_must_clear_the_entire_public_suite(self):
+        client = Mock()
+        client.complete.side_effect = [
+            receipt(dict(COMPATIBLE, input_check=(
+                "def violation(x): return 'unsupported' if not x else None"
+            ))),
+            receipt({"preconditions": "a list", "input_check": (
+                "def violation(x): return None if not x else 'unsupported'"
+            )}),
+        ]
+        with self.assertRaises(author.InterfaceConflict):
+            author.review_interface(
+                client, "model", self.root, GOAL, [["empty", []], ["one", ["a"]]],
+                [{"answer": 0}, {"answer": 1}], image="image",
+            )
+        self.assertEqual(client.complete.call_count, 2)
 
     def test_public_repair_transforms_only_invalid_native_arguments(self):
         goal = "Input is an object. Counts are positive."
@@ -944,9 +986,10 @@ class ProjectTests(unittest.TestCase):
             ["negative", {"n": -1, "label": "null"}],
         ]
         client = Mock()
-        client.complete.return_value = receipt({
-            "source": "def variant(data): data['n'] = 1; return data"
-        })
+        client.complete.side_effect = [
+            receipt({"source": "variant(case)"}),
+            receipt({"source": "def variant(case): data = case['input']; data['n'] = 1; return data"}),
+        ]
         repaired = author._repair_inputs(
             client, "model", self.root, "image", goal, spec, cases, [{"answer": 42}] * 3
         )
@@ -954,9 +997,10 @@ class ProjectTests(unittest.TestCase):
             ["zero", {"n": 1, "label": "123"}], cases[1], ["negative", {"n": 1, "label": "null"}],
         ])
         self.assertEqual(cases[0][1]["n"], 0)
-        prompt = client.complete.call_args.args[0].prompt
-        self.assertNotIn("unrelated", prompt)
-        self.assertNotIn("42", prompt)
+        self.assertEqual(client.complete.call_count, 2)
+        for call in client.complete.call_args_list:
+            self.assertNotIn("unrelated", call.args[0].prompt)
+            self.assertNotIn("42", call.args[0].prompt)
 
     def test_private_example_must_meet_independent_preconditions(self):
         client = Mock()
@@ -1026,6 +1070,47 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(payload["public_inputs"], [["x", "x"], ["a", "b"]])
             self.assertNotIn("hidden", str(payload))
             self.assertNotIn("reference", str(payload))
+
+    def test_seeded_alternatives_preserve_scarce_inputs_and_never_add_extra_cases(self):
+        client = Mock()
+        client.complete.side_effect = [
+            *[receipt({"case_0": "broken", "case_1": "broken"}) for _ in range(3)],
+            receipt({"source": """
+def variant(case):
+    if case["dimension"] == "repeat":
+        return ["same", "same"]
+    return [["same", "same"], ["reserved"], [], ["two", "words"]][case["seed"]]
+"""}),
+        ]
+        spec = dict(COMPATIBLE, input_check="def violation(x): return None if x else 'nonempty'")
+        source = author.pair_cases(
+            "image", GOAL + " (nonempty)", BASE, CONTRACT,
+            [["any", ["a"]], ["repeat", ["b", "b"]]], self.root, "model", client,
+            spec=spec, reserved={'["reserved"]'},
+        )
+        _, pairs, _ = run_fixture("image", source + "\nCONTRACT='words'", "design")
+        self.assertEqual([p[2] for p in pairs], [["two", "words"], ["same", "same"]])
+        self.assertEqual(client.complete.call_count, 4)
+
+    def test_transform_retries_keep_distinct_successes_without_sending_them_back(self):
+        client = Mock()
+        client.complete.side_effect = [
+            *[receipt({"case_0": "broken", "case_1": "broken"}) for _ in range(3)],
+            receipt({"source": "def variant(case): return ['shared']"}),
+            receipt({"source": """
+def variant(case):
+    if case['dimension'] == 'repeat':
+        return ['new', 'new']
+    return case['input']
+"""}),
+        ]
+        source = author.pair_cases(
+            "image", GOAL, BASE, CONTRACT, [["one", ["a"]], ["repeat", ["b", "b"]]],
+            self.root, "model", client, spec=COMPATIBLE,
+        )
+        _, pairs, _ = run_fixture("image", source + "\nCONTRACT='words'", "design")
+        self.assertEqual([p[2] for p in pairs], [["shared"], ["new", "new"]])
+        self.assertNotIn("shared", client.complete.call_args.args[0].prompt)
 
     def test_variant_input_field_is_decoded_before_duplicate_and_domain_checks(self):
         client = Mock()
