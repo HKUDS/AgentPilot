@@ -83,6 +83,8 @@ ignore local `.env` files; it cannot be enabled from `.env` itself.
 | `OPENSPACE_TINYFISH_SEARCH_URL` | Optional trusted endpoint that receives the search query and the TinyFish key | — |
 | `FIRECRAWL_API_KEY` | Optional API key for searches that explicitly select Firecrawl. The key alone does not enable it. | - |
 | `OPENSPACE_FIRECRAWL_SEARCH_URL` | Trusted Firecrawl endpoint that receives the query and API key | `https://api.firecrawl.dev/v2/search` |
+| `OLOSTEP_API_KEY` | Key for searches that explicitly select Olostep. The key alone does not enable it. | — |
+| `OPENSPACE_OLOSTEP_SEARCH_URL` | Trusted Olostep endpoint that receives the query and API key | `https://api.olostep.com/v1/searches` |
 | `BOXD_API_KEY` / `BOXD_ORG` / `BOXD_REGION` | boxd key, org and region for the `boxd` MCP sandbox provider | — |
 | `OPENSPACE_WEB_FETCH_MODEL` | Optional model override for applying prompts to fetched pages | — |
 | `OPENSPACE_ENABLE_RECORDING` | Record execution traces | `true` |
@@ -349,6 +351,15 @@ with `includeDomains` / `excludeDomains` forwarded when domain filters are
 provided, and local domain filtering applied to the returned links. Override
 the endpoint URL with `OPENSPACE_FIRECRAWL_SEARCH_URL` for self-hosted
 deployments.
+
+#### Optional Olostep search
+
+Set `web.search.provider_order` to `["olostep"]` or set
+`OPENSPACE_WEB_SEARCH_PROVIDER=olostep`, plus `OLOSTEP_API_KEY`, to send
+search queries to [Olostep](https://docs.olostep.com/features/search).
+Add `duckduckgo` after `olostep` to retry there on errors. Domain filters are
+sent to Olostep and also applied locally to the returned links. One search
+returns at most 25 results.
 
 ### Security config (`config_security.json`)
 

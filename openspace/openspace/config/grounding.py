@@ -116,7 +116,7 @@ class WebSearchConfig(BaseModel, ConfigMixin):
         "duckduckgo",
         description=(
             "Comma-separated fallback providers after Anthropic server-side search. "
-            "Supports tavily, brave, serpapi, keenable, tinyfish, firecrawl and duckduckgo."
+            "Supports tavily, brave, serpapi, keenable, tinyfish, firecrawl, olostep and duckduckgo."
         ),
     )
     provider_order: List[str] = Field(

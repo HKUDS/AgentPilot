@@ -744,6 +744,81 @@ def _firecrawl_snippet(item: Mapping[str, Any]) -> str | None:
     return _bounded_snippet(description or fallback)
 
 
+OLOSTEP_MAX_RESULTS = 25
+DEFAULT_OLOSTEP_SEARCH_URL = "https://api.olostep.com/v1/searches"
+
+
+class OlostepSearchProvider(WebSearchProvider):
+    """Olostep web search (https://docs.olostep.com/features/search). Needs OLOSTEP_API_KEY."""
+
+    name = "olostep"
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        endpoint: str | None = None,
+        max_results: int = DEFAULT_MAX_RESULTS,
+    ) -> None:
+        raw_key = api_key if api_key is not None else os.getenv("OLOSTEP_API_KEY", "")
+        self.api_key = raw_key.strip()
+        raw_endpoint = (
+            endpoint
+            if endpoint is not None
+            else os.getenv("OPENSPACE_OLOSTEP_SEARCH_URL", DEFAULT_OLOSTEP_SEARCH_URL)
+        )
+        self.endpoint = raw_endpoint.strip() or DEFAULT_OLOSTEP_SEARCH_URL
+        self.max_results = max(1, min(int(max_results), OLOSTEP_MAX_RESULTS))
+
+    async def search(
+        self,
+        *,
+        query: str,
+        allowed_domains: Sequence[str] | None = None,
+        blocked_domains: Sequence[str] | None = None,
+        context: Any = None,
+        abort_event: asyncio.Event | None = None,
+    ) -> ProviderSearchResponse:
+        if not self.api_key:
+            raise WebSearchProviderError("OLOSTEP_API_KEY is not set")
+        # aiohttp can echo a malformed header value, key included, in its error.
+        if not all("!" <= c <= "~" for c in self.api_key):
+            raise WebSearchProviderError("OLOSTEP_API_KEY is malformed")
+        payload: dict[str, Any] = {"query": query, "limit": self.max_results}
+        include = [_normalize_domain(d) for d in allowed_domains or () if d and d.strip()]
+        exclude = [_normalize_domain(d) for d in blocked_domains or () if d and d.strip()]
+        if include:
+            payload["include_domains"] = include
+        if exclude:
+            payload["exclude_domains"] = exclude
+        data = await _post_json(
+            self.endpoint,
+            payload,
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            abort_event=abort_event,
+            allow_redirects=False,
+            redact=self.api_key,
+        )
+        result = data.get("result") if isinstance(data, Mapping) else None
+        links = result.get("links") if isinstance(result, Mapping) else None
+        if not isinstance(links, list):
+            raise WebSearchProviderError("Olostep returned no results list")
+        hits = tuple(
+            SearchHit(
+                title=item["title"] if isinstance(item.get("title"), str) and item["title"] else url,
+                url=url,
+                snippet=_bounded_snippet(item.get("description")),
+            )
+            for item in links
+            if isinstance(item, Mapping) and (url := _web_result_url(item.get("url")))
+        )
+        hits = filter_hits_by_domain(hits, allowed_domains, blocked_domains)[: self.max_results]
+        return ProviderSearchResponse(
+            results=(SearchResult(tool_use_id="web_search_olostep", content=hits),),
+            provider=self.name,
+        )
+
+
 class BraveSearchProvider(WebSearchProvider):
     name = "brave"
 
@@ -1061,6 +1136,8 @@ def _provider_from_name(name: str, *, max_results: int = DEFAULT_MAX_RESULTS) ->
         return TinyFishSearchProvider(max_results=max_results)
     if normalized == "firecrawl":
         return FirecrawlSearchProvider(max_results=max_results)
+    if normalized == "olostep":
+        return OlostepSearchProvider(max_results=max_results)
     if normalized in {"serpapi", "serp"}:
         return SerpAPISearchProvider(max_results=max_results)
     if normalized in {"duckduckgo", "ddg"}:
@@ -1242,6 +1319,7 @@ __all__ = [
     "KeenableSearchProvider",
     "TinyFishSearchProvider",
     "FirecrawlSearchProvider",
+    "OlostepSearchProvider",
     "SerpAPISearchProvider",
     "DuckDuckGoHTMLSearchProvider",
     "WEB_SEARCH_TOOL_NAME",

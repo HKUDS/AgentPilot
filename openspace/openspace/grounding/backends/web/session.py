@@ -32,6 +32,7 @@ from openspace.tools.web_search_tool import (
     FirecrawlSearchProvider,
     KeenableSearchProvider,
     MAX_SEARCH_USES,
+    OlostepSearchProvider,
     SerpAPISearchProvider,
     TavilySearchProvider,
     TinyFishSearchProvider,
@@ -271,6 +272,8 @@ def _build_search_provider(
         return TinyFishSearchProvider(max_results=max_results)
     if normalized == "firecrawl":
         return FirecrawlSearchProvider(max_results=max_results)
+    if normalized == "olostep":
+        return OlostepSearchProvider(max_results=max_results)
     if normalized in {"serpapi", "serp"}:
         return SerpAPISearchProvider(max_results=max_results)
     if normalized in {"duckduckgo", "ddg"}:
