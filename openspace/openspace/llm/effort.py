@@ -186,6 +186,10 @@ def model_supports_effort(model: str) -> bool:
         return True
     if _is_openai_reasoning_model(model):
         return True
+    from .thinking import _is_bf16_model
+
+    if _is_bf16_model(model):
+        return True
     return False
 
 
@@ -365,6 +369,10 @@ def build_effort_request_params(config: EffortConfig, model: str) -> dict[str, A
         if _canonical_model(model).startswith("openai/"):
             return openai_compatible_effort_params(effort)
         return {"extra_body": {"output_config": {"effort": effort}}}
+    from .thinking import _is_bf16_model
+
+    if _is_bf16_model(model):
+        return openai_compatible_effort_params(effort)
     return {"reasoning_effort": effort}
 
 

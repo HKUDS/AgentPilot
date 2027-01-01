@@ -127,6 +127,28 @@ MODEL_COSTS: dict[str, ModelCosts] = {
     "claude-opus-4-1": COST_TIER_15_75,
     "claude-opus-4-5": COST_TIER_5_25,
     "claude-opus-4-6": COST_TIER_5_25,
+    # BF16.ai catalog pricing (USD per 1M tokens, https://bf16.ai/pricing.json)
+    "deepseek/deepseek-v4.1-flash-uncensored": ModelCosts(
+        0.0765, 0.342, 0.0765, 0.03, 0.0
+    ),
+    "deepseek/deepseek-v4.1-flash-uncensored-fast": ModelCosts(
+        0.108, 0.405, 0.108, 0.05, 0.0
+    ),
+    "moonshotai/kimi-k3.1-pro-uncensored": ModelCosts(
+        1.95, 6.9, 1.95, 0.28, 0.0
+    ),
+    "qwen/qwen4-35b-a3b-uncensored": ModelCosts(
+        0.058, 0.34, 0.058, 0.02, 0.0
+    ),
+    "zai-org/glm-5.3-flash-uncensored": ModelCosts(
+        0.3, 1.12, 0.3, 0.065, 0.0
+    ),
+    "zai-org/glm-5.3-uncensored": ModelCosts(
+        1.35, 4.2, 1.35, 0.25, 0.0
+    ),
+    "zai-org/glm-5.4-uncensored": ModelCosts(
+        2.0, 4.4, 2.0, 0.28, 0.0
+    ),
 }
 
 for _model, (_input, _output) in MODEL_PRICING.items():
@@ -159,6 +181,8 @@ def _get_context_window(model: str) -> int:
 
 def canonical_model_name(model: str) -> str:
     normalized = str(model or "unknown").strip()
+    if normalized.lower().startswith("bf16/") and "/" in normalized[5:]:
+        normalized = normalized[5:]
     for prefix in (
         "openrouter/anthropic/",
         "openrouter/openai/",

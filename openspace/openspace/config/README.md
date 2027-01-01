@@ -41,6 +41,29 @@ Without a dedicated key, configuration fails before making a request.
 Generic `OPENSPACE_LLM_*` overrides do not apply to these models.
 Setting the key alone leaves the default model and skill embeddings unchanged.
 
+To use [BF16.ai](https://bf16.ai) for chat, select a model with the `bf16/`
+prefix and set its dedicated key. For a vendor model, prefix the
+[model ID](https://api.bf16.ai/v1/models) as shown below. For a native smart
+router ID such as `bf16/auto`, `bf16/auto:fast`, `bf16/auto:coding`, or
+`bf16/auto:reasoning`, use the ID directly.
+
+```bash
+BF16_API_KEY=sk-bf16-v1-xxx
+OPENSPACE_MODEL=bf16/deepseek/deepseek-v4.1-flash-uncensored
+```
+
+OpenSpace sends these chat requests to `https://api.bf16.ai/v1`.
+If the key is missing from the environment, OpenSpace checks nanobot's
+`providers.bf16.apiKey` and then OpenClaw's `BF16_API_KEY`.
+Without a dedicated key, configuration fails before making a request.
+Generic `OPENSPACE_LLM_*` overrides do not apply to these models.
+Setting `BF16_API_KEY` alone leaves the default model and skill embeddings
+unchanged; BF16.ai is a chat, reasoning, and vision provider and does not
+expose `/v1/embeddings` (configure OpenAI, OpenRouter, or local embeddings
+separately for semantic skill search). See the
+[BF16.ai documentation](https://bf16.ai/docs) and
+[API keys guide](https://bf16.ai/docs/api-keys) for setup details.
+
 ## 2. Environment Variables
 
 Set via `.env`, MCP config `env` block, or system environment.
@@ -55,6 +78,7 @@ ignore local `.env` files; it cannot be enabled from `.env` itself.
 | `OPENSPACE_LLM_API_KEY` | LLM API key (Tier 1 override) | — |
 | `OPENSPACE_LLM_API_BASE` | LLM API base URL | — |
 | `TRUSTEDROUTER_API_KEY` | Dedicated API key for `trustedrouter/*` chat models | — |
+| `BF16_API_KEY` | Dedicated API key for `bf16/*` chat models | — |
 | `OLLAMA_API_BASE` | Local Ollama endpoint for `ollama/*` models | `http://127.0.0.1:11434` |
 | `OLLAMA_API_KEY` | Placeholder key for Ollama-compatible clients | `ollama` |
 | `OPENSPACE_LLM_EXTRA_HEADERS` | Extra LLM headers (JSON) | — |

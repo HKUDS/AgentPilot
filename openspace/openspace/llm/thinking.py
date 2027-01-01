@@ -108,6 +108,62 @@ def _is_gemini_thinking_model(model: str) -> bool:
     return "gemini-2.5" in _canonical_model(model)
 
 
+_BF16_REASONING_DISABLE_MODELS: frozenset[str] = frozenset(
+    {
+        "deepseek/deepseek-v4.1-flash-uncensored",
+        "deepseek/deepseek-v4.1-flash-uncensored-fast",
+        "qwen/qwen4-35b-a3b-uncensored",
+    }
+)
+
+_BF16_ALWAYS_ON_REASONING_MODELS: frozenset[str] = frozenset(
+    {
+        "moonshotai/kimi-k3.1-pro-uncensored",
+        "zai-org/glm-5.3-flash-uncensored",
+        "zai-org/glm-5.3-uncensored",
+        "zai-org/glm-5.4-uncensored",
+    }
+)
+
+_BF16_REASONING_MODELS: frozenset[str] = (
+    _BF16_REASONING_DISABLE_MODELS | _BF16_ALWAYS_ON_REASONING_MODELS
+)
+
+
+def _bf16_model_id(model: str) -> str:
+    """Return the normalized BF16 model ID without LiteLLM/bf16 transport prefix."""
+    m = _canonical_model(model)
+    if m.startswith("openai/"):
+        m = m[len("openai/"):]
+    if m.startswith("bf16/") and "/" in m[len("bf16/"):]:
+        m = m[len("bf16/"):]
+    return m
+
+
+def _is_bf16_model(model: str) -> bool:
+    m = _bf16_model_id(model)
+    return (
+        m in _BF16_REASONING_MODELS
+        or m == "bf16/auto"
+        or m.startswith("bf16/auto:")
+    )
+
+
+def _bf16_disabled_reasoning_effort(model: str) -> str:
+    """Return the lowest reasoning_effort when turning off reasoning on BF16.ai.
+
+    DeepSeek and Qwen models support turning reasoning off with ``none``; GLM and
+    Kimi models cannot disable reasoning completely and map ``none``/``off`` to
+    ``low``.
+    """
+    m = _bf16_model_id(model)
+    if m in _BF16_ALWAYS_ON_REASONING_MODELS or m.startswith(
+        ("zai-org/glm-", "moonshotai/kimi-")
+    ):
+        return "low"
+    return "none"
+
+
 def supports_thinking(model: str) -> bool:
     """Return whether a model is known to support thinking/reasoning.
 
@@ -137,6 +193,8 @@ def supports_thinking(model: str) -> bool:
         return True
     if _is_gemini_thinking_model(model):
         return True
+    if _is_bf16_model(model):
+        return True
     return False
 
 
@@ -162,6 +220,8 @@ def supports_thinking_with_tools(model: str) -> bool:
         m = _canonical_model(model)
         return "sonnet-4" in m or "opus-4" in m or "haiku-4" in m or "claude-4" in m
     if _is_openai_reasoning_model(model):
+        return True
+    if _is_bf16_model(model):
         return True
     return False
 
@@ -198,6 +258,8 @@ def get_model_max_output_tokens(model: str) -> int:
         return 8_192
     if "claude-3-opus" in m or "claude-3-haiku" in m:
         return 4_096
+    if _is_bf16_model(model):
+        return 131_072
 
     try:
         import litellm
@@ -340,7 +402,25 @@ def build_thinking_request_params(
 ) -> tuple[dict[str, Any], int]:
     """Map ``ThinkingConfig`` to LiteLLM params and fixed retry budget."""
 
-    if config.type == "disabled" or not supports_thinking(model):
+    if not supports_thinking(model):
+        return {}, 0
+
+    if _is_bf16_model(model):
+        from .effort import openai_compatible_effort_params
+
+        raw_effort = str(effort or "").strip().lower()
+        if raw_effort in {"none", "off"} or (
+            config.type == "disabled" and config.source in {"explicit", "compact"}
+        ):
+            return openai_compatible_effort_params(
+                _bf16_disabled_reasoning_effort(model)
+            ), 0
+        if config.type == "disabled":
+            return {}, 0
+        level = _effort_level(effort) or "medium"
+        return openai_compatible_effort_params(level), 0
+
+    if config.type == "disabled":
         return {}, 0
 
     level = _effort_level(effort) or "medium"

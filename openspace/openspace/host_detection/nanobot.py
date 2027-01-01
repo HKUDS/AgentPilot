@@ -19,6 +19,12 @@ from typing import Any, Dict, List, Optional
 logger = logging.getLogger("openspace.host_detection")
 
 TRUSTEDROUTER_API_BASE = "https://api.trustedrouter.com/v1"
+BF16_API_BASE = "https://api.bf16.ai/v1"
+
+_DEDICATED_GATEWAY_BASES: Dict[str, str] = {
+    "trustedrouter": TRUSTEDROUTER_API_BASE,
+    "bf16": BF16_API_BASE,
+}
 
 PROVIDER_REGISTRY: List[tuple] = [
     # Gateways
@@ -100,15 +106,25 @@ def match_provider(
     model_prefix = model_lower.split("/", 1)[0] if "/" in model_lower else ""
     normalized_prefix = model_prefix.replace("-", "_")
 
-    # Keep TrustedRouter out of the registry's keyword and first-key fallbacks.
-    if normalized_prefix == "trustedrouter" or forced_provider == "trustedrouter":
-        p = providers.get("trustedrouter")
+    # Keep dedicated gateways out of the registry's keyword and first-key fallbacks.
+    dedicated_gateway = (
+        normalized_prefix
+        if normalized_prefix in _DEDICATED_GATEWAY_BASES
+        else forced_provider
+        if forced_provider in _DEDICATED_GATEWAY_BASES
+        else None
+    )
+    if dedicated_gateway is not None:
+        p = providers.get(dedicated_gateway)
         if not model or not isinstance(p, dict):
             return None
         key = p.get("apiKey") or p.get("api_key")
         if not isinstance(key, str) or not key.strip():
             return None
-        return {"api_key": key.strip(), "api_base": TRUSTEDROUTER_API_BASE}
+        return {
+            "api_key": key.strip(),
+            "api_base": _DEDICATED_GATEWAY_BASES[dedicated_gateway],
+        }
 
     # 1. Forced provider
     if forced_provider and forced_provider != "auto":
@@ -172,11 +188,24 @@ def try_read_nanobot_config(model: str) -> Optional[Dict[str, Any]]:
 
     match_model = model or nanobot_model or ""
     result = match_provider(providers, match_model, forced_provider)
-    if not result and match_model and not (model or "").lower().startswith("trustedrouter/"):
+    model_prefix = (
+        (model or "").lower().split("/", 1)[0] if "/" in (model or "") else ""
+    )
+    if not result and match_model and model_prefix not in _DEDICATED_GATEWAY_BASES:
         # A host-selected gateway can have its key in the environment or OpenClaw.
         # Preserve that selection even when nanobot has no key of its own.
-        if forced_provider == "trustedrouter" or match_model.lower().startswith("trustedrouter/"):
-            return {"_model": match_model, "_forced_provider": "trustedrouter"}
+        match_prefix = (
+            match_model.lower().split("/", 1)[0] if "/" in match_model else ""
+        )
+        selected_gateway = (
+            match_prefix
+            if match_prefix in _DEDICATED_GATEWAY_BASES
+            else forced_provider
+            if forced_provider in _DEDICATED_GATEWAY_BASES
+            else None
+        )
+        if selected_gateway is not None:
+            return {"_model": match_model, "_forced_provider": selected_gateway}
 
     if result and nanobot_model:
         result["_model"] = nanobot_model
