@@ -112,6 +112,14 @@ repeated elements. No comments, tests, markdown or discussion."""
 
 COMPACT_INTERFACE = BOUNDARY + "\n\n" + COMPACT_DOMAIN
 
+RECHECK_ARGUMENT = """Derive the argument of one call to solve(data) from the
+original request. An example pair describes a call and its result. Only the
+argument is passed to solve. Do not validate a wrapper, the example collection
+or the expected output. Give the top-level JSON type in input_type (object,
+array, string, number, boolean or null) and copy the exact words requiring it
+into input_quote. If no single type is required, write "any" and leave the
+quote empty. Write the checker for that same argument.\n""" + COMPACT_DOMAIN
+
 OUTPUT_OPTIONS = """Independently read the entire original request. What
 top-level JSON values can the caller actually receive? Check every return
 path, including later exceptions and special outcomes. Distinguish a
@@ -525,6 +533,20 @@ def interface_spec(client, model, folder, goal, *, proposed_inputs=(), image=Non
                 raise InvalidResponse(f"Unverified {side} type after interface review", cost)
             for suffix in ("_type", "_quote"):
                 spec[side + suffix] = update[side + suffix]
+    if local_probes and all(type_issue(spec, goal, "input", x) for x in local_probes):
+        # A real quote can still be attached to a misread type. Check this
+        # before blaming the sampler. Keep the public probes on the host.
+        update, cost = ask(
+            client, model, folder / "argument.json", RECHECK_ARGUMENT, {"goal": goal},
+            ("input_type", "input_quote", "preconditions", "input_check"),
+        )
+        if (
+            not _grounded(update, "input", goal)
+            or update["input_type"].strip().lower() == "any"
+            or any(type_issue(update, goal, "input", x) for x in local_probes)
+        ):
+            raise InvalidResponse("Unresolved input type conflict before sampling.", cost)
+        spec.update(update)
     if not _usable_check(spec, image, goal, proposed_inputs):
         # Only the original goal is available to the new author. A broken
         # predicate cannot be repaired by regenerating the project adapter.

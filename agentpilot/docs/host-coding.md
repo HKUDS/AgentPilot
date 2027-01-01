@@ -650,8 +650,11 @@ ordinary ranking throughout.
 
 1. Freeze the two program digests, active evaluation, confirmation model,
    random seed, sampling budget and decision rule in `confirmation/plan.json`.
-2. Check the input predicate before generating workloads. When it declares
-   restrictions but has no return expression that could report a violation,
+2. Check the input predicate before generating workloads. If the declared
+   argument type contradicts every available public probe, ask the proposer
+   once to derive the argument and checker from the goal alone. Keep the
+   probes local and require a quoted type compatible with them. When the
+   checker declares restrictions but has no expression to report a violation,
    ask the proposer to derive it again from the goal alone. An unresolved
    mismatch keeps the original program. This structural check cannot prove
    that the predicate covers all the user's requirements.
@@ -884,7 +887,8 @@ comparison retries, an input transformation with up to two repairs, a probe rest
 needed and a separate interface review with optional type clarification on
 new public probes. Both this review and the blind coverage experiment can
 repair an unusable input check once, before applying it. Terminal confirmation adds an interface
-check with optional clarification and one possible input predicate repair,
+check with optional clarification, one possible argument review for a
+conflicting type and one possible input predicate repair,
 two sampler drafts and one executable
 reference. Each primary draft allows up to three attempts before measurement.
 Each workload can add one supplemental sampler request and one revision.

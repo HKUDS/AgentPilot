@@ -715,6 +715,29 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(json.loads(client.complete.call_args.args[0].prompt), {"goal": GOAL})
             self.assertTrue((folder / "interface-retry.json").is_file())
 
+    def test_confirmation_rechecks_a_misread_argument_without_disclosing_probes(self):
+        wrong = {
+            **COMPATIBLE, "input_type": "object",
+            "input_check": "def violation(data): return data['input']",
+        }
+        corrected = {k: v for k, v in COMPATIBLE.items() if not k.startswith("output_")}
+        for i, changes in enumerate((
+            {}, {"input_type": "object"}, {"input_type": "any"}, {"input_quote": "assumed"},
+        )):
+            folder = self.root / str(i)
+            folder.mkdir()
+            client = Mock()
+            client.complete.side_effect = [receipt(wrong), receipt({**corrected, **changes})]
+            args = (client, "model", folder, GOAL)
+            if changes:
+                with self.assertRaisesRegex(InvalidResponse, "input type conflict"):
+                    author.interface_spec(*args, image="image", local_probes=[["unseen"]])
+            else:
+                spec = author.interface_spec(*args, image="image", local_probes=[["unseen"]])
+                self.assertEqual(spec, COMPATIBLE)
+            self.assertEqual(client.complete.call_count, 2)
+            self.assertEqual(json.loads(client.complete.call_args.args[0].prompt), {"goal": GOAL})
+
     def test_repeated_invalid_type_citation_never_authorizes_an_interface(self):
         client = Mock()
         client.complete.side_effect = [
