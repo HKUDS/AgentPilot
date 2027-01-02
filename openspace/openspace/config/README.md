@@ -41,6 +41,20 @@ Without a dedicated key, configuration fails before making a request.
 Generic `OPENSPACE_LLM_*` overrides do not apply to these models.
 Setting the key alone leaves the default model and skill embeddings unchanged.
 
+To use [Infron](https://infron.ai/docs/frameworks-and-integrations/openai-sdk)
+for chat, prefix the full [catalog ID](https://llm.onerouter.pro/v1/models)
+with `infron/`. For desktop tasks, choose a chat model with vision and tool support.
+
+```bash
+INFRON_API_KEY=your-key
+OPENSPACE_MODEL=infron/qwen/qwen3.6-plus
+```
+
+This sends `qwen/qwen3.6-plus` to `https://llm.onerouter.pro/v1`. OpenSpace
+checks `INFRON_API_KEY`, then nanobot's `providers.infron.apiKey`, then
+OpenClaw's `INFRON_API_KEY`. Generic `OPENSPACE_LLM_*` overrides do not
+apply. Setting the key alone does not change the default model or embeddings.
+
 ## 2. Environment Variables
 
 Set via `.env`, MCP config `env` block, or system environment.
@@ -55,6 +69,7 @@ ignore local `.env` files; it cannot be enabled from `.env` itself.
 | `OPENSPACE_LLM_API_KEY` | LLM API key (Tier 1 override) | — |
 | `OPENSPACE_LLM_API_BASE` | LLM API base URL | — |
 | `TRUSTEDROUTER_API_KEY` | Dedicated API key for `trustedrouter/*` chat models | — |
+| `INFRON_API_KEY` | Dedicated API key for `infron/<vendor>/<model>` chat models | — |
 | `OLLAMA_API_BASE` | Local Ollama endpoint for `ollama/*` models | `http://127.0.0.1:11434` |
 | `OLLAMA_API_KEY` | Placeholder key for Ollama-compatible clients | `ollama` |
 | `OPENSPACE_LLM_EXTRA_HEADERS` | Extra LLM headers (JSON) | — |
